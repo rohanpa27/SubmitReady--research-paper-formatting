@@ -41,3 +41,4 @@ def purge_expired() -> None:
     db.run("DELETE FROM sessions WHERE expires<?", time.time())
     db.run("DELETE FROM resets WHERE expires<?", time.time())
     db.run("DELETE FROM verifications WHERE expires<?", time.time())
+    db.run("DELETE FROM former WHERE created<?", time.time() - config.PERIOD_DAYS * 86400)

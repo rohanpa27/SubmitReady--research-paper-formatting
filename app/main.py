@@ -637,6 +637,9 @@ def signup(request: Request, csrf: str = Form(""), email: str = Form(""), passwo
         return render(request, "auth.html", 400, mode="signup", error=error, email=email)
     user_id = db.run("INSERT INTO users (email,password,created) VALUES (?,?,?)",
                      email, security.hash_password(password), time.time())
+    fingerprint = security.token_hash(email)
+    db.run("INSERT INTO usage (user_id,kind,created) SELECT ?,kind,created FROM former WHERE email_hash=?", user_id, fingerprint)
+    db.run("DELETE FROM former WHERE email_hash=?", fingerprint)
     send_verification(user_id, email)
     return signed_in(user_id, claim_jobs(request, user_id))
 
@@ -722,6 +725,9 @@ def account_delete(request: Request, csrf: str = Form(""), password: str = Form(
         jobs.delete(row["id"])
     db.run("DELETE FROM journals WHERE owner_id=? AND shared=0", user["id"])
     db.run("UPDATE journals SET owner_id=-1 WHERE owner_id=?", user["id"])
+    # remember recent downloads by a fingerprint, so deleting and re-registering does not reset the free limit
+    db.run("INSERT INTO former (email_hash,kind,created) SELECT ?,kind,created FROM usage WHERE user_id=? AND created>?",
+           security.token_hash(user["email"]), user["id"], time.time() - config.PERIOD_DAYS * 86400)
     for table in ("sessions", "resets", "usage", "verifications", "confirmations"):
         db.run(f"DELETE FROM {table} WHERE user_id=?", user["id"])
     db.run("DELETE FROM users WHERE id=?", user["id"])

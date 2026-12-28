@@ -217,3 +217,14 @@ def test_an_older_database_is_upgraded_in_place(client):
 def test_uploads_stop_before_the_disk_fills(client, sample, monkeypatch):
     monkeypatch.setattr(config, "MIN_FREE_BYTES", 10**18)
     assert upload(client, sample).status_code == 503
+
+
+def test_deleting_and_re_registering_does_not_reset_the_limit(client, sample):
+    signup(client)
+    url = upload(client, sample).url.path
+    assert "Your formatted copy is ready" in format_job(client, url).text
+    client.post("/account/delete", data={"csrf": token(client), "password": PASSWORD})
+    assert db.one("SELECT COUNT(*) FROM users")[0] == 0
+    signup(client)
+    assert db.usage_since(db.one("SELECT id FROM users")[0]) == 1
+    assert db.one("SELECT COUNT(*) FROM former")[0] == 0
