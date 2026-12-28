@@ -240,3 +240,14 @@ def test_no_second_subscription_while_a_webhook_is_late(client, monkeypatch):
     db.run("UPDATE users SET stripe_customer='cus_1'")
     client.post("/billing/checkout", data={"csrf": token(client)}, follow_redirects=False)
     assert db.one("SELECT plan FROM users")[0] == "pro"
+
+
+def test_preview_link_hides_the_site(client, monkeypatch):
+    monkeypatch.setattr(config, "PREVIEW_KEY", "long-random-preview-key")
+    for path in ("/", "/pricing", "/static/style.css", "/robots.txt", "/?key=wrong", "/?key=%C3%A9"):
+        assert client.get(path).status_code == 404, path
+    assert client.get("/healthz").status_code == 200
+    opened = client.get("/?key=long-random-preview-key", follow_redirects=False)
+    assert opened.status_code == 303 and opened.headers["location"] == "/"
+    page = client.get("/")
+    assert page.status_code == 200 and "noindex" in page.headers["x-robots-tag"]

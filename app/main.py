@@ -77,8 +77,24 @@ def render(request: Request, name: str, status: int = 200, **context) -> HTMLRes
     return templates.TemplateResponse(request, name, context, status_code=status)
 
 
+def preview_gate(request: Request) -> Response | None:
+    """For a private preview: only people who were given the link get in."""
+    if not config.PREVIEW_KEY or request.url.path in ("/healthz", "/stripe/webhook"):
+        return None
+    expected = security.token_hash("preview:" + config.PREVIEW_KEY)
+    if secrets.compare_digest(request.cookies.get("sr_preview", "").encode(), expected.encode()):
+        return None
+    if secrets.compare_digest(request.query_params.get("key", "").encode(), config.PREVIEW_KEY.encode()):
+        response = RedirectResponse(request.url.path, status_code=303)  # takes the key out of the address bar
+        set_cookie(response, "sr_preview", expected, 30 * 86400)
+        return response
+    return PlainTextResponse("Not found.", status_code=404)
+
+
 @app.middleware("http")
 async def context(request: Request, call_next):
+    if (blocked := preview_gate(request)) is not None:
+        return blocked
     length = request.headers.get("content-length", "" if request.method == "POST" else "0")
     if not length:
         return PlainTextResponse("Length required.", status_code=411)
@@ -95,6 +111,8 @@ async def context(request: Request, call_next):
         "form-action 'self' https://checkout.stripe.com https://billing.stripe.com")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
+    if config.PREVIEW_KEY:
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
     if config.PRODUCTION:
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
     return response

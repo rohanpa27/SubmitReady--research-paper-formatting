@@ -8,6 +8,8 @@ def env(name: str, default: str = "") -> str:
 
 
 DATA_DIR = Path(env("DATA_DIR", "data"))
+# when set, the site is hidden from anyone who has not opened the secret link (/?key=...)
+PREVIEW_KEY = env("PREVIEW_KEY")
 BASE_URL = env("BASE_URL", "http://localhost:8000").rstrip("/")
 SITE_NAME = env("SITE_NAME", "SubmitReady")
 SUPPORT_EMAIL = env("SUPPORT_EMAIL")
