@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Admin</h1>
+<p class="lede">{{ users }} accounts · {{ pro }} Pro · {{ checks }} checks · {{ downloads }} formatted downloads</p>
+<h2>Reported problems</h2>
+<ul class="list">{% for f in flags %}<li><a href="/journals/{{ f.slug }}">{{ f.slug }}</a><span>{{ f.message }}</span></li>{% else %}<li>None.</li>{% endfor %}</ul>
+<h2>User-added shared journals</h2>
+<ul class="list">{% for j in community %}<li><a href="/journals/{{ j.slug }}">{{ j.name }}</a><form method="post" action="/admin/delete-journal"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="slug" value="{{ j.slug }}"><button class="link">Delete</button></form></li>{% else %}<li>None.</li>{% endfor %}</ul>
+{% endblock %}

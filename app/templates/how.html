@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}How it works — {{ site }}{% endblock %}
+{% block content %}
+<article>
+<h1>A formatting tool, not a ghostwriter</h1>
+<p class="lede">The research and the writing are yours. We handle the layout rules that take hours and add nothing to your science.</p>
+<h2>What it does</h2>
+<ul><li>Sets font, spacing, margins, page size, line numbers and page numbers.</li><li>Counts words, keywords, references, figures and tables against the journal’s limits.</li><li>Flags missing statements such as data availability or competing interests.</li><li>Optionally reorders the parts of each journal reference into the required style.</li></ul>
+<h2>What it never does</h2>
+<ul><li>Write, rewrite, summarise or “improve” your text.</li><li>Invent references, data or statements.</li><li>Shorten your paper for you. It tells you how far over you are.</li></ul>
+<h2>Where AI is used</h2>
+<p>AI reads journal guidelines to find their rules, and, if you choose reference restyling, splits each reference into author, title, year and so on. In both cases ordinary code checks the result against the source. AI never produces wording for your paper.</p>
+<h2>The content check</h2>
+<p>Before you can download, we compare the text, tables, images and emphasis of the formatted file with your original. If they differ, no file is produced.</p>
+<h2>Do I need to declare this?</h2>
+<p>Journal policies on AI generally concern tools that generate content. Policies differ, so read your journal’s. The description above is what you can tell an editor.</p>
+<h2>Limits</h2>
+<p>Word (.docx) files only. LaTeX and PDF are not supported yet. Counts are estimates and can differ slightly from Word’s. You are responsible for the final check against the official guidelines.</p>
+</article>
+{% endblock %}

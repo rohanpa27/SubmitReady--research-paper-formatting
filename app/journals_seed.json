@@ -1,0 +1,373 @@
+[
+ {
+  "slug": "standard-review-manuscript",
+  "name": "Standard peer-review manuscript",
+  "publisher": "Style preset",
+  "article_type": "Any manuscript",
+  "source_url": "",
+  "layout": {
+   "font_name": "Times New Roman",
+   "font_size_pt": 12.0,
+   "line_spacing": 2.0,
+   "margin_in": 1.0,
+   "line_numbers": "continuous",
+   "page_numbers": true,
+   "single_column": true
+  },
+  "limits": {},
+  "abstract_structured": null,
+  "main_excludes_methods": false,
+  "required_sections": [],
+  "reference_style": null,
+  "evidence": {},
+  "notes": [
+   "A widely used layout for peer review. Not tied to any one journal."
+  ],
+  "status": "preset"
+ },
+ {
+  "slug": "apa-7-manuscript",
+  "name": "APA 7th edition manuscript",
+  "publisher": "Style preset",
+  "article_type": "Any manuscript",
+  "source_url": "",
+  "layout": {
+   "font_name": "Times New Roman",
+   "font_size_pt": 12.0,
+   "line_spacing": 2.0,
+   "margin_in": 1.0,
+   "page_size": "letter",
+   "page_numbers": true
+  },
+  "limits": {},
+  "abstract_structured": null,
+  "main_excludes_methods": false,
+  "required_sections": [],
+  "reference_style": "apa",
+  "evidence": {},
+  "notes": [
+   "Core APA layout. It does not cover every APA rule, such as heading levels or table design."
+  ],
+  "status": "preset"
+ },
+ {
+  "slug": "plos-one",
+  "name": "PLOS ONE",
+  "publisher": "PLOS",
+  "article_type": "Research article",
+  "source_url": "https://journals.plos.org/plosone/s/submission-guidelines",
+  "layout": {
+   "line_spacing": 2.0,
+   "single_column": true,
+   "line_numbers": "continuous"
+  },
+  "limits": {
+   "title_chars": 250,
+   "running_title_chars": 100,
+   "abstract_words": 300
+  },
+  "abstract_structured": false,
+  "main_excludes_methods": false,
+  "required_sections": [],
+  "reference_style": "vancouver",
+  "evidence": {
+   "line_spacing": {
+    "url": "https://journals.plos.org/plosone/s/submission-guidelines",
+    "level": "official",
+    "quote": ""
+   },
+   "single_column": {
+    "url": "https://journals.plos.org/plosone/s/submission-guidelines",
+    "level": "official",
+    "quote": ""
+   },
+   "line_numbers": {
+    "url": "https://journals.plos.org/plosone/s/submission-guidelines",
+    "level": "secondary",
+    "quote": ""
+   },
+   "title_chars": {
+    "url": "https://journals.plos.org/plosone/s/submission-guidelines",
+    "level": "secondary",
+    "quote": ""
+   },
+   "running_title_chars": {
+    "url": "https://journals.plos.org/plosone/s/submission-guidelines",
+    "level": "secondary",
+    "quote": ""
+   },
+   "abstract_words": {
+    "url": "https://journals.plos.org/plosone/s/submission-guidelines",
+    "level": "secondary",
+    "quote": ""
+   },
+   "abstract_structured": {
+    "url": "https://journals.plos.org/plosone/s/submission-guidelines",
+    "level": "secondary",
+    "quote": ""
+   },
+   "reference_style": {
+    "url": "https://journals.plos.org/plosone/s/submission-guidelines",
+    "level": "official",
+    "quote": ""
+   }
+  },
+  "notes": [],
+  "status": "unverified"
+ },
+ {
+  "slug": "scientific-reports",
+  "name": "Scientific Reports",
+  "publisher": "Springer Nature",
+  "article_type": "Research article",
+  "source_url": "https://www.nature.com/srep/author-instructions/submission-guidelines",
+  "layout": {},
+  "limits": {
+   "title_words": 20,
+   "main_words": 4500,
+   "abstract_words": 200,
+   "figures_tables_max": 8
+  },
+  "abstract_structured": false,
+  "main_excludes_methods": true,
+  "required_sections": [],
+  "reference_style": null,
+  "evidence": {
+   "title_words": {
+    "url": "https://www.nature.com/srep/author-instructions/submission-guidelines",
+    "level": "official",
+    "quote": ""
+   },
+   "main_words": {
+    "url": "https://www.nature.com/srep/author-instructions/submission-guidelines",
+    "level": "official",
+    "quote": ""
+   },
+   "abstract_words": {
+    "url": "https://www.nature.com/srep/author-instructions/submission-guidelines",
+    "level": "secondary",
+    "quote": ""
+   },
+   "figures_tables_max": {
+    "url": "https://www.nature.com/srep/author-instructions/submission-guidelines",
+    "level": "secondary",
+    "quote": ""
+   },
+   "abstract_structured": {
+    "url": "https://www.nature.com/srep/author-instructions/submission-guidelines",
+    "level": "secondary",
+    "quote": ""
+   }
+  },
+  "notes": [],
+  "status": "unverified"
+ },
+ {
+  "slug": "frontiers",
+  "name": "Frontiers (Original Research)",
+  "publisher": "Frontiers",
+  "article_type": "Research article",
+  "source_url": "https://www.frontiersin.org/about/author-guidelines",
+  "layout": {},
+  "limits": {
+   "abstract_words": 350,
+   "main_words": 12000,
+   "figures_tables_max": 15,
+   "keywords_min": 5,
+   "keywords_max": 8,
+   "running_title_words": 5
+  },
+  "abstract_structured": null,
+  "main_excludes_methods": false,
+  "required_sections": [
+   "Abstract",
+   "Introduction",
+   "Methods",
+   "Results",
+   "Discussion",
+   "Ethics statement"
+  ],
+  "reference_style": null,
+  "evidence": {
+   "abstract_words": {
+    "url": "https://www.frontiersin.org/about/author-guidelines",
+    "level": "official",
+    "quote": ""
+   },
+   "main_words": {
+    "url": "https://www.frontiersin.org/about/author-guidelines",
+    "level": "official",
+    "quote": ""
+   },
+   "figures_tables_max": {
+    "url": "https://www.frontiersin.org/about/author-guidelines",
+    "level": "official",
+    "quote": ""
+   },
+   "keywords_min": {
+    "url": "https://www.frontiersin.org/about/author-guidelines",
+    "level": "official",
+    "quote": ""
+   },
+   "keywords_max": {
+    "url": "https://www.frontiersin.org/about/author-guidelines",
+    "level": "official",
+    "quote": ""
+   },
+   "running_title_words": {
+    "url": "https://www.frontiersin.org/about/author-guidelines",
+    "level": "official",
+    "quote": ""
+   }
+  },
+  "notes": [
+   "Limits can differ between Frontiers journals. Check your journal's article types page."
+  ],
+  "status": "unverified"
+ },
+ {
+  "slug": "sensors-mdpi",
+  "name": "Sensors",
+  "publisher": "MDPI",
+  "article_type": "Research article",
+  "source_url": "https://www.mdpi.com/journal/sensors/instructions",
+  "layout": {},
+  "limits": {
+   "abstract_words": 200,
+   "keywords_min": 3,
+   "keywords_max": 10
+  },
+  "abstract_structured": null,
+  "main_excludes_methods": false,
+  "required_sections": [
+   "Abstract",
+   "Keywords",
+   "Introduction",
+   "Methods",
+   "Results",
+   "Conclusions"
+  ],
+  "reference_style": "any",
+  "evidence": {
+   "abstract_words": {
+    "url": "https://www.mdpi.com/journal/sensors/instructions",
+    "level": "secondary",
+    "quote": ""
+   },
+   "keywords_min": {
+    "url": "https://www.mdpi.com/journal/sensors/instructions",
+    "level": "secondary",
+    "quote": ""
+   },
+   "keywords_max": {
+    "url": "https://www.mdpi.com/journal/sensors/instructions",
+    "level": "secondary",
+    "quote": ""
+   },
+   "reference_style": {
+    "url": "https://www.mdpi.com/journal/sensors/instructions",
+    "level": "official",
+    "quote": ""
+   }
+  },
+  "notes": [],
+  "status": "unverified"
+ },
+ {
+  "slug": "peerj",
+  "name": "PeerJ",
+  "publisher": "PeerJ",
+  "article_type": "Research article",
+  "source_url": "https://peerj.com/about/author-instructions/",
+  "layout": {
+   "page_size": "letter"
+  },
+  "limits": {},
+  "abstract_structured": null,
+  "main_excludes_methods": false,
+  "required_sections": [],
+  "reference_style": "any",
+  "evidence": {
+   "page_size": {
+    "url": "https://peerj.com/about/author-instructions/",
+    "level": "official",
+    "quote": ""
+   },
+   "reference_style": {
+    "url": "https://peerj.com/about/author-instructions/",
+    "level": "official",
+    "quote": ""
+   }
+  },
+  "notes": [],
+  "status": "unverified"
+ },
+ {
+  "slug": "bmj-open",
+  "name": "BMJ Open",
+  "publisher": "BMJ",
+  "article_type": "Research article",
+  "source_url": "https://bmjopen.bmj.com/pages/authors",
+  "layout": {},
+  "limits": {},
+  "abstract_structured": true,
+  "main_excludes_methods": false,
+  "required_sections": [
+   "Abstract",
+   "Strengths and limitations"
+  ],
+  "reference_style": "vancouver",
+  "evidence": {
+   "abstract_structured": {
+    "url": "https://bmjopen.bmj.com/pages/authors",
+    "level": "secondary",
+    "quote": ""
+   },
+   "reference_style": {
+    "url": "https://bmjopen.bmj.com/pages/authors",
+    "level": "secondary",
+    "quote": ""
+   }
+  },
+  "notes": [],
+  "status": "unverified"
+ },
+ {
+  "slug": "jama-network-open",
+  "name": "JAMA Network Open",
+  "publisher": "American Medical Association",
+  "article_type": "Research article",
+  "source_url": "https://jamanetwork.com/pages/jama-network-open-instructions-for-authors",
+  "layout": {},
+  "limits": {
+   "main_words": 3000,
+   "figures_tables_max": 5
+  },
+  "abstract_structured": true,
+  "main_excludes_methods": false,
+  "required_sections": [
+   "Abstract",
+   "Key points"
+  ],
+  "reference_style": null,
+  "evidence": {
+   "main_words": {
+    "url": "https://jamanetwork.com/pages/jama-network-open-instructions-for-authors",
+    "level": "secondary",
+    "quote": ""
+   },
+   "figures_tables_max": {
+    "url": "https://jamanetwork.com/pages/jama-network-open-instructions-for-authors",
+    "level": "secondary",
+    "quote": ""
+   },
+   "abstract_structured": {
+    "url": "https://jamanetwork.com/pages/jama-network-open-instructions-for-authors",
+    "level": "secondary",
+    "quote": ""
+   }
+  },
+  "notes": [],
+  "status": "unverified"
+ }
+]

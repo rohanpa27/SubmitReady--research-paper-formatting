@@ -1,0 +1,17 @@
+# Render blueprint. A persistent disk needs a paid instance type.
+services:
+  - type: web
+    name: submitready
+    runtime: docker
+    plan: starter
+    healthCheckPath: /healthz
+    disk: {name: data, mountPath: /data, sizeGB: 1}
+    envVars:
+      - {key: PRODUCTION, value: "1"}
+      - {key: CLIENT_IP_HEADER, value: x-forwarded-for}
+      - {key: BASE_URL, sync: false}
+      - {key: SUPPORT_EMAIL, sync: false}
+      - {key: ANTHROPIC_API_KEY, sync: false}
+      - {key: STRIPE_SECRET_KEY, sync: false}
+      - {key: STRIPE_PRICE_ID, sync: false}
+      - {key: STRIPE_WEBHOOK_SECRET, sync: false}

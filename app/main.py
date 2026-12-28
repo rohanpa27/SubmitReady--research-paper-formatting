@@ -1,0 +1,627 @@
+"""SubmitReady web application."""
+from __future__ import annotations
+
+import logging
+import re
+import secrets
+import threading
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from urllib.parse import quote, urlparse
+
+from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from starlette.exceptions import HTTPException
+
+from . import billing, config, db, jobs, mail, security
+from .engine import pipeline
+from .engine.docx_io import BadDocument
+from .engine.extract import extract_profile
+from .engine.fetch import FetchError, fetch_text
+from .engine.llm import LLMError
+from .engine.profile import (ALLOWED_FONTS, LIMIT_FIELDS, REFERENCE_STYLES, SECTION_ALIASES, rule_rows, sanitize)
+from .engine.references import STYLES
+
+log = logging.getLogger("submitready")
+ROOT = Path(__file__).parent
+templates = Jinja2Templates(directory=ROOT / "templates")
+templates.env.filters["host"] = lambda url: urlparse(url or "").hostname or ""
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def _janitor() -> None:
+    while True:
+        try:
+            jobs.purge_expired()
+        except Exception:
+            log.exception("cleanup failed")
+        time.sleep(300)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    db.init()
+    threading.Thread(target=_janitor, daemon=True).start()
+    yield
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
+
+
+class Flash(Exception):
+    """A problem to show the user in plain language."""
+
+    def __init__(self, message: str, status: int = 400):
+        self.message, self.status = message, status
+
+
+def client_ip(request: Request) -> str:
+    if config.CLIENT_IP_HEADER:
+        # the last value is the one our own proxy added; earlier ones can be forged
+        value = request.headers.get(config.CLIENT_IP_HEADER, "").split(",")[-1].strip()
+        if value:
+            return value
+    return request.client.host if request.client else "?"
+
+
+def render(request: Request, name: str, status: int = 200, **context) -> HTMLResponse:
+    context.update(user=request.state.user, csrf=request.state.csrf, site=config.SITE_NAME, config=config)
+    return templates.TemplateResponse(request, name, context, status_code=status)
+
+
+@app.middleware("http")
+async def context(request: Request, call_next):
+    length = request.headers.get("content-length", "" if request.method == "POST" else "0")
+    if not length:
+        return PlainTextResponse("Length required.", status_code=411)
+    if not length.isdigit() or int(length) > config.MAX_UPLOAD_BYTES + 1_000_000:
+        return PlainTextResponse("That file is too large (15 MB maximum).", status_code=413)
+    request.state.user = security.session_user(request.cookies.get("sr_session"))
+    csrf = request.cookies.get("sr_csrf") or secrets.token_urlsafe(24)
+    request.state.csrf = csrf
+    response = await call_next(request)
+    if request.cookies.get("sr_csrf") != csrf:
+        set_cookie(response, "sr_csrf", csrf, 365 * 86400)
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; "
+        "form-action 'self' https://checkout.stripe.com https://billing.stripe.com")
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "same-origin"
+    if config.PRODUCTION:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    return response
+
+
+def set_cookie(response: Response, name: str, value: str, max_age: int) -> None:
+    response.set_cookie(name, value, max_age=max_age, httponly=True, samesite="lax", secure=config.PRODUCTION)
+
+
+@app.exception_handler(Flash)
+async def on_flash(request: Request, exc: Flash):
+    return render(request, "message.html", exc.status, heading="Something needs attention", message=exc.message)
+
+
+@app.exception_handler(HTTPException)
+async def on_http(request: Request, exc: HTTPException):
+    if not hasattr(request.state, "user"):
+        return PlainTextResponse(str(exc.detail), status_code=exc.status_code)
+    message = "We couldn't find that page." if exc.status_code == 404 else str(exc.detail)
+    return render(request, "message.html", exc.status_code, heading=str(exc.status_code), message=message)
+
+
+def check_csrf(request: Request, token: str) -> None:
+    if not secrets.compare_digest(token.encode(), request.cookies.get("sr_csrf", "").encode()) or not token:
+        raise Flash("Your form expired. Go back, reload the page and try again.", 403)
+
+
+def limit(request: Request, action: str, count: int, window: int, who: str = "") -> None:
+    who = who or client_ip(request)
+    if not security.limiter.allow(f"{action}:{who}", count, window):
+        raise Flash("Too many attempts. Please wait a while and try again.", 429)
+
+
+def require_user(request: Request):
+    if not request.state.user:
+        raise HTTPException(303, headers={"Location": "/login"})
+    return request.state.user
+
+
+@app.exception_handler(303)
+async def on_redirect(_request, exc):
+    return RedirectResponse(exc.headers["Location"], status_code=303)
+
+
+def owners(request: Request) -> list[str]:
+    keys = []
+    if request.state.user:
+        keys.append(f"u{request.state.user['id']}")
+    if request.cookies.get("sr_anon"):
+        keys.append("a" + security.token_hash(request.cookies["sr_anon"]))
+    return keys
+
+
+def uid(request: Request) -> int | None:
+    return request.state.user["id"] if request.state.user else None
+
+
+def quota(user) -> tuple[int, int]:
+    maximum = config.PRO_LIMIT if user["plan"] == "pro" else config.FREE_LIMIT
+    return db.usage_since(user["id"]), maximum
+
+
+def redirect(url: str) -> RedirectResponse:
+    return RedirectResponse(url, status_code=303)
+
+
+# ---------------------------------------------------------------- pages
+
+@app.get("/", response_class=HTMLResponse)
+def home(request: Request, journal: str = ""):
+    return render(request, "home.html", journals=db.list_journals(uid(request)), selected=journal)
+
+
+@app.get("/how-it-works", response_class=HTMLResponse)
+def how(request: Request):
+    return render(request, "how.html")
+
+
+@app.get("/privacy", response_class=HTMLResponse)
+def privacy(request: Request):
+    return render(request, "privacy.html")
+
+
+@app.get("/terms", response_class=HTMLResponse)
+def terms(request: Request):
+    return render(request, "terms.html")
+
+
+@app.get("/pricing", response_class=HTMLResponse)
+def pricing(request: Request):
+    return render(request, "pricing.html")
+
+
+@app.get("/healthz")
+def healthz():
+    db.one("SELECT 1")
+    return PlainTextResponse("ok")
+
+
+@app.get("/robots.txt")
+def robots():
+    return PlainTextResponse(f"User-agent: *\nDisallow: /jobs/\nDisallow: /account\nSitemap: {config.BASE_URL}/sitemap.xml\n")
+
+
+@app.get("/sitemap.xml")
+def sitemap():
+    paths = ["/", "/journals", "/pricing", "/how-it-works"]
+    paths += [f"/journals/{j['slug']}" for j in db.list_journals() if j["status"] != "community"]
+    urls = "".join(f"<url><loc>{config.BASE_URL}{p}</loc></url>" for p in paths)
+    return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',
+                    media_type="application/xml")
+
+
+# ---------------------------------------------------------------- journals
+
+@app.get("/journals", response_class=HTMLResponse)
+def journal_list(request: Request, q: str = ""):
+    return render(request, "journals.html", journals=db.list_journals(uid(request), q[:100]), q=q[:100])
+
+
+@app.get("/journals/new", response_class=HTMLResponse)
+def journal_new(request: Request):
+    require_user(request)
+    return render(request, "journal_new.html")
+
+
+@app.post("/journals/new")
+def journal_create(request: Request, csrf: str = Form(""), name: str = Form(""), url: str = Form(""), text: str = Form("")):
+    check_csrf(request, csrf)
+    user = require_user(request)
+    name, url, text = name.strip()[:150], url.strip()[:500], text.strip()
+    if not name:
+        raise Flash("Please enter the journal’s name.")
+    limit(request, "extract", 10, 86400, f"u{user['id']}")
+    limit(request, "extract-all", 300, 86400, "everyone")
+    shared = False
+    if url:
+        existing = db.one("""SELECT slug FROM journals WHERE shared=1 AND status!='unverified'
+                             AND json_extract(profile,'$.source_url')=?""", url)
+        if existing:
+            return redirect(f"/journals/{existing['slug']}")
+    try:
+        if url and not text:
+            text = fetch_text(url)
+            # read by our server from a public page that names the journal, so others can benefit
+            shared = " ".join(name.lower().split()) in " ".join(text.lower().split())
+        if len(text) < 300:
+            raise Flash("Paste more of the author guidelines (at least a few paragraphs), or give the page’s web address.")
+        source = url if url.startswith(("https://", "http://")) else ""
+        profile = sanitize(extract_profile(text, source, name))
+    except (FetchError, LLMError) as exc:
+        raise Flash(str(exc))
+    if not (profile["layout"] or profile["limits"] or profile["required_sections"] or profile["reference_style"]):
+        raise Flash("We could not find any formatting rules in that text. Check that it is the author guidelines page.")
+    slug = db.add_journal(profile, user["id"], shared)
+    return redirect(f"/journals/{slug}")
+
+
+@app.get("/journals/{slug}", response_class=HTMLResponse)
+def journal_page(request: Request, slug: str):
+    journal = db.get_journal(slug, uid(request))
+    if not journal:
+        raise HTTPException(404)
+    can_edit = journal["owner_id"] is not None and journal["owner_id"] == uid(request) and not journal["shared"]
+    is_admin = bool(request.state.user and request.state.user["is_admin"])
+    return render(request, "journal.html", journal=journal, profile=journal["profile"], rows=rule_rows(journal["profile"]),
+                  can_edit=can_edit or is_admin, is_admin=is_admin,
+                  host=urlparse(journal["profile"]["source_url"]).hostname)
+
+
+def editable(request: Request, slug: str) -> tuple[dict, bool]:
+    user = require_user(request)
+    journal = db.get_journal(slug, user["id"])
+    is_admin = bool(user["is_admin"])
+    if not journal or not (is_admin or (journal["owner_id"] == user["id"] and not journal["shared"])):
+        raise HTTPException(404)
+    return journal, is_admin
+
+
+@app.get("/journals/{slug}/edit", response_class=HTMLResponse)
+def journal_edit(request: Request, slug: str):
+    journal, is_admin = editable(request, slug)
+    return render(request, "journal_edit.html", journal=journal, profile=journal["profile"], limit_fields=LIMIT_FIELDS,
+                  fonts=ALLOWED_FONTS, styles=REFERENCE_STYLES, sections=SECTION_ALIASES, is_admin=is_admin)
+
+
+@app.post("/journals/{slug}/edit")
+async def journal_save(request: Request, slug: str):
+    form = await request.form()
+    check_csrf(request, str(form.get("csrf", "")))
+    journal, is_admin = editable(request, slug)
+    old = journal["profile"]
+    new = dict(old)
+    new["layout"] = {k: form.get(k) or None for k in
+                     ("font_name", "font_size_pt", "line_spacing", "margin_in", "page_size", "line_numbers")}
+    for key in ("page_numbers", "single_column"):
+        new["layout"][key] = True if form.get(key) else None
+    new["limits"] = {k: form.get(k) or None for k in LIMIT_FIELDS}
+    new["reference_style"] = form.get("reference_style") or None
+    new["abstract_structured"] = {"yes": True, "no": False}.get(str(form.get("abstract_structured")))
+    new["required_sections"] = form.getlist("required_sections")
+    new = sanitize(new)
+    # evidence only stays for values that were not changed
+    for group in ("layout", "limits"):
+        for key in list(new["evidence"]):
+            if key in old[group] and old[group][key] != new[group].get(key):
+                del new["evidence"][key]
+    status = "verified" if is_admin and form.get("verified") else journal["status"]
+    import json
+    db.run("UPDATE journals SET profile=?, status=? WHERE slug=?", json.dumps(new), status, slug)
+    return redirect(f"/journals/{slug}")
+
+
+@app.post("/journals/{slug}/flag")
+def journal_flag(request: Request, slug: str, csrf: str = Form(""), message: str = Form("")):
+    check_csrf(request, csrf)
+    limit(request, "flag", 10, 3600)
+    if not db.get_journal(slug, uid(request)) or not message.strip():
+        raise Flash("Tell us what looks wrong.")
+    db.run("INSERT INTO flags (slug,message,created) VALUES (?,?,?)", slug, message.strip()[:1000], time.time())
+    return render(request, "message.html", heading="Thank you", message="Your report was saved. Corrections help every researcher who targets this journal.")
+
+
+# ---------------------------------------------------------------- checking and formatting
+
+def safe_name(filename: str) -> str:
+    stem = re.sub(r"[^\w .-]+", "", Path(filename or "manuscript.docx").stem).strip()[:80] or "manuscript"
+    return stem + ".docx"
+
+
+@app.post("/check")
+def check_paper(request: Request, csrf: str = Form(""), journal: str = Form(""), manuscript: UploadFile = File(None)):
+    check_csrf(request, csrf)
+    limit(request, "check", 30, 3600)
+    record = db.get_journal(journal, uid(request))
+    if not record:
+        raise Flash("Choose a journal from the list.")
+    if manuscript is None or not manuscript.filename:
+        raise Flash("Choose your manuscript file.")
+    data = manuscript.file.read(config.MAX_UPLOAD_BYTES + 1)
+    if len(data) > config.MAX_UPLOAD_BYTES:
+        raise Flash("That file is over 15 MB. Compress the images in Word and try again.", 413)
+    try:
+        report = pipeline.check(data, record["profile"])
+    except BadDocument as exc:
+        raise Flash(str(exc))
+    except Exception:
+        log.exception("check failed")
+        raise Flash("We could not read the structure of this document. Nothing was saved.", 500)
+    anon = request.cookies.get("sr_anon") or secrets.token_urlsafe(24)
+    owner = f"u{uid(request)}" if uid(request) else "a" + security.token_hash(anon)
+    job_id = jobs.create(owner, journal, safe_name(manuscript.filename), data, report)
+    db.run("UPDATE journals SET uses=uses+1 WHERE slug=?", journal)
+    response = redirect(f"/jobs/{job_id}")
+    set_cookie(response, "sr_anon", anon, 86400)
+    return response
+
+
+def load_job(request: Request, job_id: str) -> dict:
+    job = jobs.get(job_id, owners(request))
+    if not job:
+        raise Flash("This report has expired or was deleted. Uploads are removed after one hour; please upload again.", 404)
+    return job
+
+
+@app.get("/jobs/{job_id}", response_class=HTMLResponse)
+def job_page(request: Request, job_id: str):
+    job = load_job(request, job_id)
+    journal = db.get_journal(job["slug"], uid(request))
+    if not journal:
+        raise Flash("That journal profile is no longer available.", 404)
+    used, maximum = quota(request.state.user) if request.state.user else (0, config.FREE_LIMIT)
+    items = sorted(job["report"]["items"], key=lambda i: {"fix": 0, "review": 1, "pass": 2}[i["status"]])
+    can_restyle = (journal["profile"]["reference_style"] in STYLES and config.ai_enabled()
+                   and request.state.user is not None and request.state.user["plan"] == "pro")
+    return render(request, "job.html", job=job, journal=journal, report=job["report"], items=items,
+                  counts={s: sum(i["status"] == s for i in items) for s in ("fix", "review", "pass")},
+                  remaining=max(0, maximum - used), can_restyle=can_restyle)
+
+
+@app.post("/jobs/{job_id}/format")
+def job_format(request: Request, job_id: str, csrf: str = Form(""), extras: str = Form(""), restyle: str = Form("")):
+    check_csrf(request, csrf)
+    user = require_user(request)
+    job = load_job(request, job_id)
+    journal = db.get_journal(job["slug"], user["id"])
+    if not journal:
+        raise Flash("That journal profile is no longer available.", 404)
+    credit = None
+    if not job["formatted"]:  # re-running the same upload is free
+        maximum = quota(user)[1]
+        credit = db.reserve_credit(user["id"], job_id, maximum)
+        if credit is None:
+            raise Flash(f"You’ve used all {maximum} formatted downloads for the last {config.PERIOD_DAYS} days. "
+                        "See Pricing for more. Readiness checks stay free.", 402)
+    try:
+        data = (jobs.folder(job_id) / "original.docx").read_bytes()
+        output, report = pipeline.format_document(
+            data, journal["profile"], pipeline.COMMON_LAYOUT if extras else None,
+            restyle_references=bool(restyle) and user["plan"] == "pro" and config.ai_enabled())
+    except Exception as exc:
+        if credit:
+            db.run("DELETE FROM usage WHERE id=?", credit)
+        if isinstance(exc, (pipeline.IntegrityError, BadDocument, LLMError)):
+            raise Flash(str(exc) + " You were not charged a download.")
+        log.exception("format failed")
+        raise Flash("We couldn’t format this document. You were not charged a download.", 500)
+    import json
+    (jobs.folder(job_id) / "formatted.docx").write_bytes(output)
+    db.run("UPDATE jobs SET report=?, formatted=1, owner=? WHERE id=?", json.dumps(report), f"u{user['id']}", job_id)
+    return redirect(f"/jobs/{job_id}")
+
+
+@app.get("/jobs/{job_id}/download")
+def job_download(request: Request, job_id: str):
+    job = load_job(request, job_id)
+    path = jobs.folder(job_id) / "formatted.docx"
+    if not job["formatted"] or not path.exists():
+        raise HTTPException(404)
+    name = f"{Path(job['filename']).stem} - {job['slug']}.docx"
+    return FileResponse(path, media_type=DOCX_TYPE, filename=name)
+
+
+@app.post("/jobs/{job_id}/delete")
+def job_delete(request: Request, job_id: str, csrf: str = Form("")):
+    check_csrf(request, csrf)
+    load_job(request, job_id)
+    jobs.delete(job_id)
+    return render(request, "message.html", heading="Deleted", message="Your manuscript and its report have been removed from our server.")
+
+
+# ---------------------------------------------------------------- accounts
+
+def signed_in(user_id: int, target: str = "/account") -> RedirectResponse:
+    response = redirect(target)
+    set_cookie(response, "sr_session", security.create_session(user_id), security.SESSION_DAYS * 86400)
+    return response
+
+
+def claim_jobs(request: Request, user_id: int) -> str:
+    """Keep the report a visitor made before signing up."""
+    anon = request.cookies.get("sr_anon")
+    if not anon:
+        return "/account"
+    owner = "a" + security.token_hash(anon)
+    latest = db.one("SELECT id FROM jobs WHERE owner=? ORDER BY created DESC", owner)
+    db.run("UPDATE jobs SET owner=? WHERE owner=?", f"u{user_id}", owner)
+    return f"/jobs/{latest['id']}" if latest else "/account"
+
+
+@app.get("/signup", response_class=HTMLResponse)
+def signup_page(request: Request):
+    return render(request, "auth.html", mode="signup")
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request):
+    return render(request, "auth.html", mode="login")
+
+
+@app.post("/signup")
+def signup(request: Request, csrf: str = Form(""), email: str = Form(""), password: str = Form("")):
+    check_csrf(request, csrf)
+    limit(request, "signup", 5, 3600)
+    email = email.strip().lower()
+    error = None
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) or len(email) > 200:
+        error = "Enter a valid email address."
+    elif not 10 <= len(password) <= 200:
+        error = "Use a password of at least 10 characters."
+    elif db.one("SELECT 1 FROM users WHERE email=?", email):
+        error = "That email already has an account. Log in instead."
+    if error:
+        return render(request, "auth.html", 400, mode="signup", error=error, email=email)
+    user_id = db.run("INSERT INTO users (email,password,created) VALUES (?,?,?)",
+                     email, security.hash_password(password), time.time())
+    return signed_in(user_id, claim_jobs(request, user_id))
+
+
+@app.post("/login")
+def login(request: Request, csrf: str = Form(""), email: str = Form(""), password: str = Form("")):
+    check_csrf(request, csrf)
+    email = email.strip().lower()[:200]
+    limit(request, "login", 10, 900)
+    limit(request, "login-email", 10, 900, email)
+    user = db.one("SELECT * FROM users WHERE email=?", email)
+    if not user or not security.verify_password(password[:200], user["password"]):
+        return render(request, "auth.html", 401, mode="login", error="Email or password is incorrect.", email=email)
+    return signed_in(user["id"], claim_jobs(request, user["id"]))
+
+
+@app.post("/logout")
+def logout(request: Request, csrf: str = Form("")):
+    check_csrf(request, csrf)
+    db.run("DELETE FROM sessions WHERE token=?", security.token_hash(request.cookies.get("sr_session", "")))
+    response = redirect("/")
+    response.delete_cookie("sr_session")
+    return response
+
+
+@app.get("/forgot", response_class=HTMLResponse)
+def forgot_page(request: Request):
+    return render(request, "forgot.html", enabled=mail.enabled())
+
+
+@app.post("/forgot")
+def forgot(request: Request, csrf: str = Form(""), email: str = Form("")):
+    check_csrf(request, csrf)
+    limit(request, "forgot", 5, 3600)
+    user = db.one("SELECT id,email FROM users WHERE email=?", email.strip().lower())
+    if user and mail.enabled():
+        token = secrets.token_urlsafe(32)
+        db.run("INSERT INTO resets (token,user_id,expires) VALUES (?,?,?)",
+               security.token_hash(token), user["id"], time.time() + 3600)
+        try:
+            mail.send(user["email"], f"Reset your {config.SITE_NAME} password",
+                      f"Choose a new password here (valid for one hour):\n{config.BASE_URL}/reset?token={quote(token)}\n")
+        except OSError:
+            log.exception("could not send reset email")
+    return render(request, "message.html", heading="Check your email", message="If that address has an account, a reset link is on its way.")
+
+
+@app.get("/reset", response_class=HTMLResponse)
+def reset_page(request: Request, token: str = ""):
+    return render(request, "reset.html", token=token[:100])
+
+
+@app.post("/reset")
+def reset(request: Request, csrf: str = Form(""), token: str = Form(""), password: str = Form("")):
+    check_csrf(request, csrf)
+    limit(request, "reset", 10, 3600)
+    row = db.one("SELECT user_id FROM resets WHERE token=? AND expires>?", security.token_hash(token), time.time())
+    if not row or not 10 <= len(password) <= 200:
+        raise Flash("That link has expired, or the password is shorter than 10 characters.")
+    db.run("UPDATE users SET password=? WHERE id=?", security.hash_password(password), row["user_id"])
+    db.run("DELETE FROM resets WHERE user_id=?", row["user_id"])
+    db.run("DELETE FROM sessions WHERE user_id=?", row["user_id"])
+    return signed_in(row["user_id"])
+
+
+@app.get("/account", response_class=HTMLResponse)
+def account(request: Request, upgraded: str = ""):
+    user = require_user(request)
+    used, maximum = quota(user)
+    mine = db.many("SELECT slug,name,shared FROM journals WHERE owner_id=? ORDER BY created DESC", user["id"])
+    return render(request, "account.html", used=used, maximum=maximum, mine=mine, upgraded=upgraded)
+
+
+@app.post("/account/delete")
+def account_delete(request: Request, csrf: str = Form(""), password: str = Form("")):
+    check_csrf(request, csrf)
+    user = require_user(request)
+    if not security.verify_password(password[:200], user["password"]):
+        raise Flash("That password is incorrect.")
+    if user["plan"] == "pro":
+        raise Flash("Cancel your subscription first (Account → Manage billing).")
+    for row in db.many("SELECT id FROM jobs WHERE owner=?", f"u{user['id']}"):
+        jobs.delete(row["id"])
+    db.run("DELETE FROM journals WHERE owner_id=? AND shared=0", user["id"])
+    db.run("UPDATE journals SET owner_id=-1 WHERE owner_id=?", user["id"])
+    for table in ("sessions", "resets", "usage"):
+        db.run(f"DELETE FROM {table} WHERE user_id=?", user["id"])
+    db.run("DELETE FROM users WHERE id=?", user["id"])
+    response = render(request, "message.html", heading="Account deleted", message="Your account and private data have been removed.")
+    response.delete_cookie("sr_session")
+    return response
+
+
+# ---------------------------------------------------------------- billing
+
+def stripe_page(make_url, user) -> str:
+    try:
+        return make_url(user)
+    except billing.stripe.StripeError:
+        log.exception("stripe request failed")
+        raise Flash("The payment service is unavailable just now. Please try again shortly.", 502)
+
+
+@app.post("/billing/checkout")
+def billing_checkout(request: Request, csrf: str = Form("")):
+    check_csrf(request, csrf)
+    user = require_user(request)
+    if not config.billing_enabled():
+        raise Flash("Paid plans are not open yet.")
+    if user["plan"] == "pro":
+        return redirect("/account")
+    return redirect(stripe_page(billing.checkout_url, user))
+
+
+@app.post("/billing/portal")
+def billing_portal(request: Request, csrf: str = Form("")):
+    check_csrf(request, csrf)
+    user = require_user(request)
+    if not config.billing_enabled() or not user["stripe_customer"]:
+        raise Flash("There is no billing account yet.")
+    return redirect(stripe_page(billing.portal_url, user))
+
+
+@app.post("/stripe/webhook")
+async def stripe_webhook(request: Request):
+    if not config.billing_enabled():
+        raise HTTPException(404)
+    try:
+        billing.handle_webhook(await request.body(), request.headers.get("stripe-signature", ""))
+    except (ValueError, billing.stripe.SignatureVerificationError):
+        return PlainTextResponse("invalid", status_code=400)
+    return PlainTextResponse("ok")
+
+
+# ---------------------------------------------------------------- admin
+
+def require_admin(request: Request):
+    user = require_user(request)
+    if not user["is_admin"]:
+        raise HTTPException(404)
+    return user
+
+
+@app.get("/admin", response_class=HTMLResponse)
+def admin(request: Request):
+    require_admin(request)
+    flags = db.many("SELECT * FROM flags ORDER BY created DESC LIMIT 200")
+    community = db.many("SELECT slug,name FROM journals WHERE status='community' AND shared=1 ORDER BY created DESC LIMIT 200")
+    return render(request, "admin.html", flags=flags, community=community,
+                  users=db.one("SELECT COUNT(*) FROM users")[0], pro=db.one("SELECT COUNT(*) FROM users WHERE plan='pro'")[0],
+                  downloads=db.one("SELECT COUNT(*) FROM usage")[0], checks=db.one("SELECT SUM(uses) FROM journals")[0] or 0)
+
+
+@app.post("/admin/delete-journal")
+def admin_delete(request: Request, csrf: str = Form(""), slug: str = Form("")):
+    check_csrf(request, csrf)
+    require_admin(request)
+    db.run("DELETE FROM journals WHERE slug=?", slug)
+    return redirect("/admin")

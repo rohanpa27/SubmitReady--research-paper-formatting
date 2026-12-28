@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero">
+  <h1>Your paper, ready for the journal you choose.</h1>
+  <p class="lede">Upload your Word file and pick a journal. See what needs fixing, then download a correctly laid-out copy. Your words stay exactly as you wrote them.</p>
+</section>
+<form class="card start" method="post" action="/check" enctype="multipart/form-data" data-busy="Reading your manuscript…">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="journal"><span class="step">1</span> Which journal?</label>
+  <input type="search" id="journal-filter" placeholder="Type to filter the list" data-filter="#journal" hidden aria-label="Filter journals">
+  <select id="journal" name="journal" required>
+    <option value="">Choose a journal…</option>
+    {% for j in journals %}<option value="{{ j.slug }}" {% if j.slug == selected %}selected{% endif %}>{{ j.name }}{% if j.status == 'preset' %} (style preset){% elif j.status == 'community' %} (added by a user · {{ j.source_url|host or 'private' }}){% endif %}</option>{% endfor %}
+  </select>
+  <p class="hint">Not listed? <a href="/journals/new">Add it from its author guidelines</a>.</p>
+  <label for="manuscript"><span class="step">2</span> Your manuscript</label>
+  <label class="drop" id="drop"><input type="file" id="manuscript" name="manuscript" accept=".docx" required><span data-filename>Drop a .docx file here, or click to choose</span></label>
+  <button class="btn" type="submit">Check my paper — free</button>
+  <p class="hint center">No account needed to check. Files are deleted after one hour.</p>
+</form>
+<section class="grid three">
+  <div><h3>Your words are untouched</h3><p>Only layout changes. Every formatted file is compared with your original, and nothing is delivered if the content differs.</p></div>
+  <div><h3>Rules you can verify</h3><p>Each journal profile shows where its rules came from and how far they have been checked.</p></div>
+  <div><h3>Private by design</h3><p>Manuscripts are removed after one hour and are never used to train AI.</p></div>
+</section>
+{% endblock %}

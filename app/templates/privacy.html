@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Privacy — {{ site }}{% endblock %}
+{% block content %}
+<article><h1>Privacy</h1>
+<p class="notice">Draft. Have this reviewed before relying on it, and add the operator’s legal name and address.</p>
+<h2>Manuscripts</h2><p>Your file is stored on our server only to produce your report and formatted copy, and is deleted about one hour after upload, or sooner if you press delete. We do not read it and do not use it to train any model. Its text is not sent to AI providers, except the reference list when you choose reference restyling.</p>
+<h2>Guidelines</h2><p>Text you submit to add a journal may be sent to our AI provider (Anthropic) to extract rules. Profiles read from a public web address are shared with other users; pasted text produces a private profile. The AI provider may retain requests for a limited period under its terms.</p>
+<h2>Account data</h2><p>We store your email, a salted hash of your password, your plan, and the dates of formatted downloads. Payments are handled by Stripe; we never receive card numbers. You can delete your account at any time.</p>
+<h2>Cookies</h2><p>Only those needed to sign you in and protect forms. No advertising or third-party tracking.</p>
+{% if config.SUPPORT_EMAIL %}<h2>Contact</h2><p>{{ config.SUPPORT_EMAIL }}</p>{% endif %}
+</article>
+{% endblock %}

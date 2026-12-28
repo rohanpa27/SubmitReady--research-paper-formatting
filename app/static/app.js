@@ -1,0 +1,30 @@
+// Small conveniences only; every page works without this file.
+(function () {
+  var drop = document.getElementById("drop");
+  if (drop) {
+    var input = drop.querySelector("input"), label = drop.querySelector("[data-filename]");
+    var show = function () { if (input.files.length) label.textContent = input.files[0].name; };
+    input.addEventListener("change", show);
+    ["dragenter", "dragover"].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.add("over"); }); });
+    ["dragleave", "drop"].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.remove("over"); }); });
+    drop.addEventListener("drop", function (ev) { if (ev.dataTransfer.files.length) { input.files = ev.dataTransfer.files; show(); } });
+  }
+  var filter = document.querySelector("[data-filter]");
+  if (filter) {
+    var select = document.querySelector(filter.dataset.filter);
+    var all = Array.prototype.slice.call(select.options);
+    filter.hidden = false;
+    filter.addEventListener("input", function () {
+      var q = filter.value.toLowerCase();
+      select.replaceChildren.apply(select, all.filter(function (o) { return !o.value || o.text.toLowerCase().indexOf(q) > -1; }));
+      if (q && select.options.length > 1) select.selectedIndex = 1;
+    });
+  }
+  document.querySelectorAll("form[data-busy]").forEach(function (form) {
+    form.addEventListener("submit", function () {
+      var button = form.querySelector("button.btn");
+      if (button) { button.textContent = form.dataset.busy; button.setAttribute("aria-busy", "true"); setTimeout(function () { button.disabled = true; }, 0); }
+    });
+  });
+  window.addEventListener("pageshow", function (e) { if (e.persisted) location.reload(); });
+})();

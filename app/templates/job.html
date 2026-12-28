@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Readiness report — {{ site }}{% endblock %}
+{% block content %}
+<h1>Readiness report</h1>
+<p class="lede">{{ job.filename }} → <a href="/journals/{{ journal.slug }}">{{ journal.name }}</a></p>
+{% if journal.status in ('unverified', 'community') %}
+<p class="notice">This journal profile has <strong>not been verified</strong> against the official guidelines. Please check the rules on the <a href="/journals/{{ journal.slug }}">journal page</a> before you submit.</p>
+{% endif %}
+<div class="tally">
+  <span class="chip fix">{{ counts.fix }} to fix</span>
+  <span class="chip review">{{ counts.review }} to check</span>
+  <span class="chip pass">{{ counts.pass }} passed</span>
+</div>
+{% if job.formatted %}
+<div class="card ready">
+  <h2>Your formatted copy is ready</h2>
+  <p>✓ Content check passed: the text, figures, tables and emphasis match your original{% if report.references %} (restyled references are listed below for your review){% endif %}.</p>
+  <ul>{% for c in report.changes %}<li>{{ c }}</li>{% else %}<li>This journal sets no layout rules, so the layout was left as it was.</li>{% endfor %}</ul>
+  <a class="btn" href="/jobs/{{ job.id }}/download">Download .docx</a>
+  <p class="hint">Fingerprint {{ report.fingerprint[:16] }}</p>
+</div>
+{% endif %}
+<ul class="checks">
+  {% for i in items %}<li class="{{ i.status }}"><span class="mark" aria-label="{{ i.status }}">{{ {'pass':'✓','fix':'!','review':'?'}[i.status] }}</span><div><strong>{{ i.title }}</strong><p>{{ i.detail }}</p></div></li>{% endfor %}
+  {% if not items %}<li class="review"><span class="mark">?</span><div><strong>Nothing to check</strong><p>This profile has no measurable limits.</p></div></li>{% endif %}
+</ul>
+{% if report.references %}
+<h2>Restyled references — please review</h2>
+<table class="refs"><tr><th>Your version</th><th>Restyled</th></tr>
+{% for r in report.references %}<tr><td>{{ r.before }}</td><td>{{ r.after or 'Left as you wrote it (we could not restyle it safely).' }}</td></tr>{% endfor %}</table>
+{% endif %}
+{% if not job.formatted %}
+<div class="card">
+  <h2>Get the formatted copy</h2>
+  {% if user %}
+  <form method="post" action="/jobs/{{ job.id }}/format" data-busy="Formatting…">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="check"><input type="checkbox" name="extras" value="1" checked> Also apply reviewer-friendly layout where the journal says nothing (double spacing, line numbers, page numbers, 1-inch margins)</label>
+    {% if can_restyle %}<label class="check"><input type="checkbox" name="restyle" value="1"> Restyle my reference list (sends the references, not the rest of your paper, to our AI provider)</label>{% endif %}
+    <button class="btn" {% if not remaining %}disabled{% endif %}>Create formatted copy</button>
+    <p class="hint">{{ remaining }} formatted download{{ '' if remaining == 1 else 's' }} left in this 30-day period.{% if not remaining %} <a href="/pricing">See plans</a>.{% endif %}</p>
+  </form>
+  {% else %}
+  <p>Create a free account to download. You get {{ config.FREE_LIMIT }} formatted papers every 30 days.</p>
+  <a class="btn" href="/signup">Create free account</a> <a href="/login">or log in</a>
+  {% endif %}
+</div>
+{% endif %}
+<form method="post" action="/jobs/{{ job.id }}/delete" class="quiet">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><button class="link">Delete my file now</button>
+</form>
+{% endblock %}
