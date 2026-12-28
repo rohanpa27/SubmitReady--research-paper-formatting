@@ -50,6 +50,14 @@ const { chromium } = require("playwright");
   });
   await step("statement builder", async () => { await page.click("nav >> text=Statements"); await page.fill("#authors", "A. Example"); await see("Competing interests"); await page.locator("#roles input").first().check(); await see("A. Example: Conceptualization."); await page.fill("#title", "A study"); await see("Please consider our manuscript"); });
   await step("pricing and account", async () => { await page.click("nav >> text=Pricing"); await see("$10"); await page.click("nav >> text=Account"); await see("Pro plan"); });
+  await step("LaTeX check with a .bib file", async () => {
+    await page.click("a.logo");
+    await page.setInputFiles("#manuscript", { name: "p.tex", mimeType: "text/x-tex", buffer: Buffer.from("\\documentclass{article}\\title{A study}\\begin{document}\\section{Introduction}Known \\cite{a}.\\end{document}") });
+    await page.setInputFiles("#bib", { name: "r.bib", mimeType: "text/plain", buffer: Buffer.from("@article{a, author={Smith, J}, title={A thing}, year=2020}") });
+    await page.selectOption("#journal", "plos-one");
+    await page.click('button:has-text("Check my paper")');
+    await see("LaTeX check"); await see("Your one reference is cited.");
+  });
   await step("owner dashboard", async () => { await page.click("[data-demo=admin]"); await see("Reported problems"); });
   console.log("page errors:", errors);
   await browser.close();

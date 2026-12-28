@@ -9,3 +9,13 @@ jobs:
         with: {python-version: "3.13"}
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
+  docker:  # the image that gets deployed, built exactly as the host builds it
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t submitready .
+      - run: docker run -d --name app -p 8000:8000 submitready
+      - run: scripts/smoke.sh http://localhost:8000
+      - if: failure()
+        run: docker logs app
