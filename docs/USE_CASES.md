@@ -15,10 +15,10 @@ Filter: useful, fast, costs little to run, needs little attention from the owner
 
 ## Worth building next, in order
 1. **Lab or department plan.** One invoice, several seats. Build when a lab asks.
-2. **LaTeX checks** (health checks and limits only, no rewriting).
+2. **.bib support for LaTeX**, so reference and citation checks work for Overleaf projects.
 
 Already built from the earlier list: email verification (when SMTP is set), optional yearly price,
-"researchers checked these rules" count, missing-DOI finder.
+"researchers checked these rules" count, missing-DOI finder, LaTeX checks.
 
 ## Deliberately left out
 - AI writing, paraphrasing or summarising: breaks the "not AI writing" promise and adds cost per use.

@@ -19,7 +19,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
 
 from . import billing, config, db, jobs, mail, security
-from .engine import anonymize, dois, pipeline, retractions
+from .engine import anonymize, dois, latex, pipeline, retractions
 from .engine.analyze import analyze
 from .engine.docx_io import BadDocument, load
 from .engine.extract import extract_profile
@@ -366,8 +366,13 @@ def check_paper(request: Request, csrf: str = Form(""), journal: str = Form(""),
     if len(data) > config.MAX_UPLOAD_BYTES:
         raise Flash("That file is over 15 MB. Compress the images in Word and try again.", 413)
     try:
+        notes = []
         with DOCUMENTS:
+            if latex.is_latex(data, manuscript.filename):
+                data, notes = latex.to_docx(data)
             report = pipeline.check(data, record["profile"])
+        if notes:
+            report["latex"] = notes
     except BadDocument as exc:
         raise Flash(str(exc))
     except Exception:
@@ -415,6 +420,8 @@ def job_format(request: Request, job_id: str, csrf: str = Form(""), extras: str 
         raise Flash("That journal profile is no longer available.", 404)
     if needs_verification(user):
         raise Flash("Please confirm your email first: we sent you a link. You can send another from your Account page.", 403)
+    if job["report"].get("latex"):
+        raise Flash("Formatted copies are made from Word files. For LaTeX, use the journal’s class file.")
     credit = None
     if not job["formatted"]:  # re-running the same upload is free
         maximum = quota(user)[1]
@@ -503,6 +510,8 @@ def job_dois(request: Request, job_id: str, csrf: str = Form("")):
 def anonymize_page(request: Request, job_id: str):
     require_pro(request)
     job = load_job(request, job_id)
+    if job["report"].get("latex"):
+        raise Flash("Anonymized copies are made from Word files.")
     return render(request, "anonymize.html", job=job, candidates=anonymize.candidates(original(job_id)), result=None)
 
 
@@ -512,6 +521,8 @@ async def anonymize_run(request: Request, job_id: str):
     check_csrf(request, str(form.get("csrf", "")))
     require_pro(request)
     job = load_job(request, job_id)
+    if job["report"].get("latex"):
+        raise Flash("Anonymized copies are made from Word files.")
     chosen = {int(v) for v in form.getlist("remove") if str(v).isdigit()}
     try:
         output, result = anonymize.anonymize(original(job_id), chosen)

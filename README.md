@@ -24,6 +24,7 @@ Word file back, without any change to the wording.
   figure and table call-outs, abbreviations.
 - "Where else does it fit?" (free): one paper against every journal in the library.
 - Author statement builder (free, runs in the browser).
+- LaTeX (.tex) files can be checked (limits, sections, manuscript health); they are never rewritten.
 - Cover letter builder from the author's own words (free, runs in the browser).
 - Retracted-reference check against Crossref (Pro, no key or fee; sends DOIs only).
 - Missing-DOI finder (Pro, no key or fee; sends the entries without a DOI to Crossref).

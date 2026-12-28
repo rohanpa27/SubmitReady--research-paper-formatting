@@ -6,6 +6,7 @@
 {% if journal.status in ('unverified', 'community') %}
 <p class="notice">This journal profile has <strong>not been verified</strong> against the official guidelines. Please check the rules on the <a href="/journals/{{ journal.slug }}">journal page</a> before you submit.</p>
 {% endif %}
+{% if report.latex %}<div class="notice">{% for n in report.latex %}<p>{{ n }}</p>{% endfor %}</div>{% endif %}
 <div class="tally">
   <span class="chip fix">{{ counts.fix }} to fix</span>
   <span class="chip review">{{ counts.review }} to check</span>
@@ -37,7 +38,7 @@
   {% if pro %}
   <form method="post" action="/jobs/{{ job.id }}/retractions" data-busy="Asking Crossref…"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost">Check for retracted references</button></form>
   <form method="post" action="/jobs/{{ job.id }}/dois" data-busy="Searching Crossref…"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost" title="Sends the reference entries that have no DOI to Crossref">Find missing DOIs</button></form>
-  <a class="btn ghost" href="/jobs/{{ job.id }}/anonymize">Anonymize for review</a>
+  {% if not report.latex %}<a class="btn ghost" href="/jobs/{{ job.id }}/anonymize">Anonymize for review</a>{% endif %}
   {% else %}
   <a class="btn ghost" href="/pricing">Missing DOIs <span class="badge">Pro</span></a>
   <a class="btn ghost" href="/pricing">Retraction check <span class="badge">Pro</span></a>
@@ -69,7 +70,7 @@
 <table class="refs"><tr><th>Your version</th><th>Restyled</th></tr>
 {% for r in report.references %}<tr><td>{{ r.before }}</td><td>{{ r.after or 'Left as you wrote it (we could not restyle it safely).' }}</td></tr>{% endfor %}</table>
 {% endif %}
-{% if not job.formatted %}
+{% if not job.formatted and not report.latex %}
 <div class="card">
   <h2>Get the formatted copy</h2>
   {% if user %}

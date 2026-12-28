@@ -25,7 +25,7 @@ def _wrong_type(data: bytes) -> str:
     if head.startswith(b"{\\rtf"):
         return "This is a Rich Text (.rtf) file." + save_as
     if b"\\documentclass" in data[:4096]:
-        return "This is a LaTeX source file. We currently work with Word (.docx) files only."
+        return "This is LaTeX source. Save it with a name ending in .tex and upload it again to have it checked."
     return "This is not a .docx file." + save_as
 
 
