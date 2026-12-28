@@ -58,6 +58,15 @@ const { chromium } = require("playwright");
     await page.click('button:has-text("Check my paper")');
     await see("LaTeX check"); await see("Your one reference is cited.");
   });
+  await step("add a journal while checking a paper", async () => {
+    await page.click("a.logo");
+    await page.check('input[name=source][value=new]');
+    await page.fill("#new_name", "Journal of One Step");
+    await page.fill("#new_text", "Manuscripts must be double-spaced. The abstract should not exceed 250 words. Include continuous line numbers. ".repeat(4));
+    await page.setInputFiles("#manuscript", { name: "p.tex", mimeType: "text/x-tex", buffer: Buffer.from("\\documentclass{article}\\begin{document}\\section{Introduction}Hello.\\end{document}") });
+    await page.click('button:has-text("Check my paper")');
+    await see("checked for"); await see("Journal of One Step");
+  });
   await step("owner dashboard", async () => { await page.click("[data-demo=admin]"); await see("Reported problems"); });
   console.log("page errors:", errors);
   await browser.close();

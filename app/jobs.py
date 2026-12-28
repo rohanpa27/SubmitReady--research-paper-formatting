@@ -41,4 +41,6 @@ def purge_expired() -> None:
     db.run("DELETE FROM sessions WHERE expires<?", time.time())
     db.run("DELETE FROM resets WHERE expires<?", time.time())
     db.run("DELETE FROM verifications WHERE expires<?", time.time())
+    # private journals added without an account go when the visitor's cookie does
+    db.run("DELETE FROM journals WHERE owner_id<-1 AND shared=0 AND created<?", time.time() - 86400)
     db.run("DELETE FROM former WHERE created<?", time.time() - config.PERIOD_DAYS * 86400)

@@ -4,7 +4,9 @@ import json
 import time
 
 import pytest
+from fastapi.testclient import TestClient
 from app import billing, config, db
+from app.main import app
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 PASSWORD = "a-long-test-password"
@@ -102,7 +104,7 @@ def test_bad_uploads_and_forged_forms(client, sample):
 
 
 def test_add_journal_from_pasted_text_is_private_and_editable(client):
-    assert client.get("/journals/new").url.path == "/login"
+    assert client.get("/journals/new").url.path == "/journals/new"
     signup(client)
     text = ("Submissions must be double-spaced. The abstract should not exceed 250 words. "
             "Include continuous line numbers in every manuscript you send. ") * 3
@@ -251,3 +253,44 @@ def test_preview_link_hides_the_site(client, monkeypatch):
     assert opened.status_code == 303 and opened.headers["location"] == "/"
     page = client.get("/")
     assert page.status_code == 200 and "noindex" in page.headers["x-robots-tag"]
+
+
+GUIDE = "Manuscripts must be double-spaced. The abstract should not exceed 250 words. Include continuous line numbers. " * 4
+
+
+def check_with_new_journal(client, sample, **extra):
+    fields = {"csrf": token(client), "source": "new", "new_name": "Journal of Visitors", "new_text": GUIDE, **extra}
+    return client.post("/check", data=fields, files={"manuscript": ("p.docx", sample)})
+
+
+def test_visitor_adds_a_journal_while_checking_and_keeps_it(client, sample):
+    page = check_with_new_journal(client, sample)
+    assert "Readiness report" in page.text and "Journal of Visitors" in page.text
+    assert "Journal of Visitors" in client.get("/journals").text
+    stranger = TestClient(app)
+    assert "Journal of Visitors" not in stranger.get("/journals").text
+    assert stranger.get("/journals/journal-of-visitors").status_code == 404
+    signup(client)
+    assert db.one("SELECT owner_id FROM journals WHERE slug='journal-of-visitors'")[0] == db.one("SELECT id FROM users")[0]
+    assert "Your formatted copy is ready" in format_job(client, page.url.path).text
+
+
+def test_visitor_additions_are_limited_and_expire(client, sample):
+    from app import jobs
+    for n in range(3):
+        assert check_with_new_journal(client, sample, new_name=f"J{n}").status_code == 200
+    assert check_with_new_journal(client, sample, new_name="J4").status_code == 429
+    db.run("UPDATE journals SET created=0 WHERE name LIKE 'J_'")
+    jobs.purge_expired()
+    assert db.one("SELECT COUNT(*) FROM journals WHERE owner_id<-1")[0] == 0
+
+
+def test_missing_file_does_not_use_up_an_addition(client):
+    page = client.post("/check", data={"csrf": token(client), "source": "new", "new_name": "X", "new_text": GUIDE})
+    assert page.status_code == 400
+    assert db.one("SELECT COUNT(*) FROM journals WHERE name='X'")[0] == 0
+
+
+def test_visitor_can_add_from_the_library_page_and_see_it(client):
+    page = client.post("/journals/new", data={"csrf": token(client), "name": "Journal of Library", "text": GUIDE})
+    assert page.status_code == 200 and "Journal of Library formatting requirements" in page.text

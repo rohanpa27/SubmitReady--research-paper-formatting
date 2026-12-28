@@ -15,6 +15,21 @@
     ["dragleave", "drop"].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.remove("over"); }); });
     drop.addEventListener("drop", function (ev) { if (ev.dataTransfer.files.length) { input.files = ev.dataTransfer.files; show(); } });
   }
+  var choice = document.querySelector("[data-choice]");
+  if (choice) {
+    var pickPanel = function () {
+      var mode = choice.querySelector("input:checked").value;
+      document.querySelectorAll("[data-panel]").forEach(function (panel) {
+        var on = panel.dataset.panel === mode;
+        panel.hidden = !on;
+        panel.querySelectorAll("input,select,textarea").forEach(function (field) { field.disabled = !on; });
+      });
+      document.getElementById("journal").required = mode === "library";
+      document.getElementById("new_name").required = mode === "new";
+    };
+    choice.addEventListener("change", pickPanel);
+    pickPanel();
+  }
   var filter = document.querySelector("[data-filter]");
   if (filter) {
     var select = document.querySelector(filter.dataset.filter);

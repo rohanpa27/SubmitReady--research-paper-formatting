@@ -11,15 +11,26 @@
     <li>Download the .docx with font, spacing, margins and line numbers set.</li>
   </ol>
 </div>
-<form class="card" method="post" action="/check" enctype="multipart/form-data" data-busy="Reading your manuscript…">
+<form class="card" method="post" action="/check" enctype="multipart/form-data" data-busy="Reading…">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label for="journal">Journal</label>
-  <input type="search" id="journal-filter" placeholder="Type to filter the list" data-filter="#journal" hidden aria-label="Filter journals">
-  <select id="journal" name="journal" required>
-    <option value="">Choose a journal…</option>
-    {% for j in journals %}<option value="{{ j.slug }}" {% if j.slug == selected %}selected{% endif %}>{{ j.name }}{% if j.status == 'preset' %} (style preset){% elif j.status == 'community' %} (added by a user · {{ j.source_url|host or 'private' }}){% endif %}</option>{% endfor %}
-  </select>
-  <p class="hint">Not listed? <a href="/journals/new">Add it from its author guidelines</a>.</p>
+  <fieldset class="choice" data-choice>
+    <legend>Journal</legend>
+    <label><input type="radio" name="source" value="library" {% if not adding %}checked{% endif %}> Pick from the library</label>
+    <label><input type="radio" name="source" value="new" {% if adding %}checked{% endif %}> Add my journal</label>
+  </fieldset>
+  <div data-panel="library">
+    <input type="search" id="journal-filter" placeholder="Type to filter the list" data-filter="#journal" hidden aria-label="Filter journals">
+    <select id="journal" name="journal" aria-label="Journal">
+      <option value="">Choose a journal…</option>
+      {% for j in journals %}<option value="{{ j.slug }}" {% if j.slug == selected %}selected{% endif %}>{{ j.name }}{% if j.status == 'preset' %} (style preset){% elif j.status == 'community' %} (added by a user · {{ j.source_url|host or 'private' }}){% endif %}</option>{% endfor %}
+    </select>
+  </div>
+  <div data-panel="new">
+    <label for="new_name">Journal name</label><input id="new_name" name="new_name" maxlength="150" autocomplete="off">
+    <label for="new_url">Link to its author guidelines</label><input id="new_url" name="new_url" type="url" placeholder="https://…">
+    <label for="new_text">Or paste the guidelines text</label><textarea id="new_text" name="new_text" rows="5"></textarea>
+    <p class="hint">No account needed. A journal read from its public page is saved for other researchers. Pasted text stays private.</p>
+  </div>
   <label for="manuscript">Manuscript</label>
   <label class="drop" id="drop"><input type="file" id="manuscript" name="manuscript" accept=".docx,.tex" required><span data-filename>Drop a .docx file here, or click to choose (.tex files can be checked too)</span></label>
   <div data-bib><label for="bib">LaTeX only: your .bib file (optional)</label><input type="file" id="bib" name="bib" accept=".bib"></div>

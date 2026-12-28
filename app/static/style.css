@@ -43,9 +43,13 @@ footer a{margin-left:14px}
 .narrow{max-width:440px;margin:48px auto}
 .narrow h1{margin-top:0;font-size:1.5rem}
 label{display:block;font-weight:600;margin:14px 0 6px}
-input:not([type=checkbox]):not([type=file]),select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);font:inherit;color:inherit}
+input:not([type=checkbox]):not([type=file]):not([type=radio]),select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);font:inherit;color:inherit}
 input:focus-visible,select:focus-visible,textarea:focus-visible,.btn:focus-visible,a:focus-visible,.drop:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 #journal-filter{margin-bottom:8px}
+.choice{border:0;padding:0;margin:0 0 10px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.choice legend{font-weight:600;padding:0;margin-bottom:6px}
+.choice label{display:flex;gap:8px;align-items:center;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);cursor:pointer}
+.choice label:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .drop{position:relative;border:1px dashed var(--ink-2);border-radius:var(--radius);padding:24px 16px;text-align:center;color:var(--ink-2);font-weight:400;cursor:pointer}
 .drop.over,.drop:hover{border-color:var(--accent);color:var(--ink)}
 .drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}

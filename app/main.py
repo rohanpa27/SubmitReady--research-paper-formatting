@@ -106,6 +106,8 @@ async def context(request: Request, call_next):
     response = await call_next(request)
     if request.cookies.get("sr_csrf") != csrf:
         set_cookie(response, "sr_csrf", csrf, 365 * 86400)
+    if getattr(request.state, "new_anon", None):
+        set_cookie(response, "sr_anon", request.state.new_anon, 86400)
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; "
         "form-action 'self' https://checkout.stripe.com https://billing.stripe.com")
@@ -174,6 +176,26 @@ def uid(request: Request) -> int | None:
     return request.state.user["id"] if request.state.user else None
 
 
+def anon_owner(token: str) -> int:
+    """A visitor without an account owns their journals under a negative id (-1 means orphaned)."""
+    return -(int(security.token_hash(token)[:13], 16) + 2)
+
+
+def anon_token(request: Request) -> str:
+    """The visitor's cookie value, issuing one if they have none yet."""
+    token = request.cookies.get("sr_anon") or getattr(request.state, "new_anon", None)
+    if not token:
+        token = request.state.new_anon = secrets.token_urlsafe(24)
+    return token
+
+
+def viewer(request: Request) -> int | None:
+    if request.state.user:
+        return request.state.user["id"]
+    token = request.cookies.get("sr_anon") or getattr(request.state, "new_anon", None)
+    return anon_owner(token) if token else None
+
+
 def is_pro(user) -> bool:
     return bool(user) and (user["plan"] == "pro" or bool(user["is_admin"]))
 
@@ -190,8 +212,8 @@ def redirect(url: str) -> RedirectResponse:
 # ---------------------------------------------------------------- pages
 
 @app.get("/", response_class=HTMLResponse)
-def home(request: Request, journal: str = ""):
-    return render(request, "home.html", journals=db.list_journals(uid(request)), selected=journal)
+def home(request: Request, journal: str = "", add: str = ""):
+    return render(request, "home.html", journals=db.list_journals(viewer(request)), selected=journal, adding=bool(add))
 
 
 @app.get("/how-it-works", response_class=HTMLResponse)
@@ -238,30 +260,27 @@ def sitemap():
 
 @app.get("/journals", response_class=HTMLResponse)
 def journal_list(request: Request, q: str = ""):
-    return render(request, "journals.html", journals=db.list_journals(uid(request), q[:100]), q=q[:100])
+    return render(request, "journals.html", journals=db.list_journals(viewer(request), q[:100]), q=q[:100])
 
 
-@app.get("/journals/new", response_class=HTMLResponse)
-def journal_new(request: Request):
-    require_user(request)
-    return render(request, "journal_new.html")
-
-
-@app.post("/journals/new")
-def journal_create(request: Request, csrf: str = Form(""), name: str = Form(""), url: str = Form(""), text: str = Form("")):
-    check_csrf(request, csrf)
-    user = require_user(request)
+def create_journal(request: Request, name: str, url: str, text: str) -> str:
+    """Read a journal's guidelines and save its profile. Returns the slug."""
     name, url, text = name.strip()[:150], url.strip()[:500], text.strip()
     if not name:
         raise Flash("Please enter the journal’s name.")
-    limit(request, "extract", 10, 86400, f"u{user['id']}")
+    if request.state.user:
+        limit(request, "extract", 10, 86400, f"u{request.state.user['id']}")
+        owner = request.state.user["id"]
+    else:
+        limit(request, "extract-anon", 3, 86400)
+        owner = anon_owner(anon_token(request))
     limit(request, "extract-all", 300, 86400, "everyone")
     shared = False
     if url:
         existing = db.one("""SELECT slug FROM journals WHERE shared=1 AND status!='unverified'
                              AND json_extract(profile,'$.source_url')=?""", url)
         if existing:
-            return redirect(f"/journals/{existing['slug']}")
+            return existing['slug']
     try:
         if url and not text:
             text = fetch_text(url)
@@ -275,13 +294,26 @@ def journal_create(request: Request, csrf: str = Form(""), name: str = Form(""),
         raise Flash(str(exc))
     if not (profile["layout"] or profile["limits"] or profile["required_sections"] or profile["reference_style"]):
         raise Flash("We could not find any formatting rules in that text. Check that it is the author guidelines page.")
-    slug = db.add_journal(profile, user["id"], shared)
-    return redirect(f"/journals/{slug}")
+    return db.add_journal(profile, owner, shared)
+
+
+@app.get("/journals/new", response_class=HTMLResponse)
+def journal_new(request: Request):
+    return render(request, "journal_new.html")
+
+
+@app.post("/journals/new")
+def journal_create(request: Request, csrf: str = Form(""), name: str = Form(""), url: str = Form(""), text: str = Form("")):
+    check_csrf(request, csrf)
+    response = redirect(f"/journals/{create_journal(request, name, url, text)}")
+    if getattr(request.state, "new_anon", None):
+        set_cookie(response, "sr_anon", request.state.new_anon, 86400)
+    return response
 
 
 @app.get("/journals/{slug}", response_class=HTMLResponse)
 def journal_page(request: Request, slug: str):
-    journal = db.get_journal(slug, uid(request))
+    journal = db.get_journal(slug, viewer(request))
     if not journal:
         raise HTTPException(404)
     can_edit = journal["owner_id"] is not None and journal["owner_id"] == uid(request) and not journal["shared"]
@@ -355,7 +387,7 @@ def journal_confirm(request: Request, slug: str, csrf: str = Form("")):
 def journal_flag(request: Request, slug: str, csrf: str = Form(""), message: str = Form("")):
     check_csrf(request, csrf)
     limit(request, "flag", 10, 3600)
-    if not db.get_journal(slug, uid(request)) or not message.strip():
+    if not db.get_journal(slug, viewer(request)) or not message.strip():
         raise Flash("Tell us what looks wrong.")
     db.run("INSERT INTO flags (slug,message,created) VALUES (?,?,?)", slug, message.strip()[:1000], time.time())
     return render(request, "message.html", heading="Thank you", message="Your report was saved. Corrections help every researcher who targets this journal.")
@@ -370,20 +402,25 @@ def safe_name(filename: str) -> str:
 
 @app.post("/check")
 def check_paper(request: Request, csrf: str = Form(""), journal: str = Form(""), manuscript: UploadFile = File(None),
-                bib: UploadFile = File(None)):
+                bib: UploadFile = File(None), source: str = Form(""), new_name: str = Form(""),
+                new_url: str = Form(""), new_text: str = Form("")):
     check_csrf(request, csrf)
     limit(request, "check", 30, 3600)
     if shutil.disk_usage(config.DATA_DIR).free < config.MIN_FREE_BYTES:
         log.error("disk nearly full: refusing uploads")
         raise Flash("We are unusually busy and cannot take new files for a little while. Please try again soon.", 503)
-    record = db.get_journal(journal, uid(request))
-    if not record:
-        raise Flash("Choose a journal from the list.")
+    adding = source == "new" or (not journal and bool(new_name.strip()))
+    record = None if adding else db.get_journal(journal, viewer(request))
+    if not adding and not record:
+        raise Flash("Choose a journal from the list, or add yours.")
     if manuscript is None or not manuscript.filename:
         raise Flash("Choose your manuscript file.")
     data = manuscript.file.read(config.MAX_UPLOAD_BYTES + 1)
     if len(data) > config.MAX_UPLOAD_BYTES:
         raise Flash("That file is over 15 MB. Compress the images in Word and try again.", 413)
+    if adding:  # only after the file is known to be present, so a slip does not use up an addition
+        journal = create_journal(request, new_name, new_url, new_text)
+        record = db.get_journal(journal, viewer(request))
     try:
         notes = []
         with DOCUMENTS:
@@ -398,7 +435,7 @@ def check_paper(request: Request, csrf: str = Form(""), journal: str = Form(""),
     except Exception:
         log.exception("check failed")
         raise Flash("We could not read the structure of this document. Nothing was saved.", 500)
-    anon = request.cookies.get("sr_anon") or secrets.token_urlsafe(24)
+    anon = anon_token(request)
     owner = f"u{uid(request)}" if uid(request) else "a" + security.token_hash(anon)
     name = safe_name(manuscript.filename)
     if notes:
@@ -420,7 +457,7 @@ def load_job(request: Request, job_id: str) -> dict:
 @app.get("/jobs/{job_id}", response_class=HTMLResponse)
 def job_page(request: Request, job_id: str):
     job = load_job(request, job_id)
-    journal = db.get_journal(job["slug"], uid(request))
+    journal = db.get_journal(job["slug"], viewer(request))
     if not journal:
         raise Flash("That journal profile is no longer available.", 404)
     used, maximum = quota(request.state.user) if request.state.user else (0, config.FREE_LIMIT)
@@ -492,7 +529,7 @@ def original(job_id: str) -> bytes:
 def job_compare(request: Request, job_id: str):
     job = load_job(request, job_id)
     limit(request, "compare", 30, 3600)
-    records = [db.get_journal(j["slug"], uid(request)) for j in db.list_journals(uid(request)) if j["status"] != "preset"]
+    records = [db.get_journal(j["slug"], viewer(request)) for j in db.list_journals(viewer(request)) if j["status"] != "preset"]
     rows = pipeline.compare(original(job_id), [r for r in records if r])
     return render(request, "compare.html", job=job, rows=rows)
 
@@ -640,6 +677,7 @@ def claim_jobs(request: Request, user_id: int) -> str:
     if not anon:
         return "/account"
     owner = "a" + security.token_hash(anon)
+    db.run("UPDATE journals SET owner_id=? WHERE owner_id=?", user_id, anon_owner(anon))
     latest = db.one("SELECT id FROM jobs WHERE owner=? ORDER BY created DESC", owner)
     db.run("UPDATE jobs SET owner=? WHERE owner=?", f"u{user_id}", owner)
     return f"/jobs/{latest['id']}" if latest else "/account"

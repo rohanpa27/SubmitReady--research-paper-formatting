@@ -3,10 +3,10 @@
 {% block content %}
 <h1>Journal library</h1>
 <p class="lede">Every journal added from a public guidelines page is saved here for the next researcher.</p>
+<p><a class="btn" href="/journals/new">Add a journal</a></p>
 <form class="search" method="get"><input type="search" name="q" value="{{ q }}" placeholder="Search journals" aria-label="Search journals"><button class="btn">Search journals</button></form>
 <ul class="list">
 {% for j in journals %}<li><a href="/journals/{{ j.slug }}">{{ j.name }}</a><span>{{ j.publisher }}</span><span class="status {{ j.status }}">{{ j.status }}{% if not j.shared %} · private{% endif %}</span></li>
-{% else %}<li>No journals match.</li>{% endfor %}
+{% else %}<li>No journals match. <a href="/journals/new">Add it</a></li>{% endfor %}
 </ul>
-<p><a class="btn ghost" href="/journals/new">Add a journal</a></p>
 {% endblock %}
