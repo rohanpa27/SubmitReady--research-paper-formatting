@@ -24,6 +24,8 @@ DROP_COMMANDS = ("label", "includegraphics", "usepackage", "documentclass", "bib
                  "author", "affil", "affiliation", "address", "email", "date", "thanks", "url", "footnote",
                  "addbibresource", "pagestyle", "thispagestyle", "graphicspath", "definecolor", "hypersetup")
 
+CITE = re.compile(r"\\([A-Za-z]{0,20}cite[A-Za-z]{0,10})\*?(?:\[[^\]\n]{0,200}\]){0,2}\{([^{}]{0,500})\}")
+
 
 def is_latex(data: bytes, filename: str) -> bool:
     return filename.lower().endswith(".tex") and not data.startswith(b"PK")
@@ -124,7 +126,45 @@ def _paragraphs(text: str):
             yield cleaned
 
 
-def to_docx(data: bytes) -> tuple[bytes, list[str]]:
+def parse_bib(data: bytes) -> dict[str, str]:
+    """key -> a readable one-line reference, from a BibTeX file."""
+    if len(data) > MAX_SOURCE:
+        raise BadDocument("That .bib file is over 2 MB.")
+    text = data.decode("utf-8-sig", "replace")
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", "", text)
+    entries: dict[str, str] = {}
+    starts = list(re.finditer(r"@([A-Za-z]{1,30})\s{0,20}\{\s{0,20}([^,\s{}]{1,200})\s{0,20},", text))
+    for match, following in zip(starts, starts[1:] + [None]):
+        if match.group(1).lower() in ("comment", "string", "preamble"):
+            continue
+        chunk = text[match.end():following.start() if following else len(text)][:MAX_ARGUMENT]
+        fields: dict[str, str] = {}
+        at = 0
+        for field in re.finditer(r"(?<![A-Za-z])([A-Za-z]{2,20})\s{0,20}=\s{0,20}", chunk):
+            if field.start() < at:  # an "=" inside an earlier value
+                continue
+            start = field.end()
+            if chunk[start:start + 1] == "{":
+                value, at = _argument(chunk, start)
+            elif chunk[start:start + 1] == '"':
+                close = chunk.find('"', start + 1)
+                value, at = (chunk[start + 1:close], close + 1) if close > 0 else ("", start + 1)
+            else:
+                bare = re.match(r"[\w-]{0,40}", chunk[start:])
+                value, at = bare.group(0), start + bare.end()
+            fields.setdefault(field.group(1).lower(), clean(value))
+        authors = ", ".join(a.strip() for a in re.split(r"\s+and\s+", fields.get("author", "")) if a.strip())
+        parts = [authors, fields.get("title", ""), fields.get("journal") or fields.get("booktitle") or fields.get("publisher", ""),
+                 fields.get("year", "")]
+        line = " ".join(p.rstrip(".") + "." for p in parts if p)
+        if fields.get("doi"):
+            line += " doi:" + re.sub(r"^https?://(dx\.)?doi\.org/", "", fields["doi"].replace(" ", ""))
+        if line:
+            entries.setdefault(match.group(2), line)
+    return entries
+
+
+def to_docx(data: bytes, bib: bytes | None = None) -> tuple[bytes, list[str]]:
     """(a Word rendering of the prose, notes about what could not be read)."""
     if len(data) > MAX_SOURCE:
         raise BadDocument("That LaTeX file is over 2 MB. Upload the main text only.")
@@ -173,16 +213,32 @@ def to_docx(data: bytes) -> tuple[bytes, list[str]]:
     for chunk in re.split(r"\\bibitem(?![A-Za-z])", bibliography)[1:]:
         key, end = _argument(chunk, 0)
         entries.append((key.strip(), clean(chunk[end:])))
+    if not entries and bib:
+        library = parse_bib(bib)
+        cited, everything = [], False
+        for match in CITE.finditer(body):
+            keys = [k.strip() for k in match.group(2).split(",")]
+            everything = everything or (match.group(1) == "nocite" and "*" in keys)
+            cited += [k for k in keys if k != "*"]
+        wanted = list(dict.fromkeys(cited + (list(library) if everything else [])))
+        entries = [(k, library[k]) for k in wanted if k in library]
+        missing = [k for k in wanted if k not in library]
+        if missing:
+            notes.append(f"Cited but not found in your .bib file: {', '.join(missing[:10])}{'…' if len(missing) > 10 else ''}.")
+        if not entries:
+            notes.append("No cited entry was found in the .bib file.")
     order = {key: i for i, (key, _) in enumerate(entries, 1)}
 
     def cite(match):
-        numbers = sorted({order[k.strip()] for k in match.group(1).split(",") if k.strip() in order})
+        if match.group(1) == "nocite":
+            return ""
+        numbers = sorted({order[k.strip()] for k in match.group(2).split(",") if k.strip() in order})
         return f"[{','.join(map(str, numbers))}]" if numbers else ""
 
-    body = re.sub(r"\\[A-Za-z]{0,20}cite[A-Za-z]{0,10}\*?(?:\[[^\]\n]{0,200}\]){0,2}\{([^{}]{0,500})\}", cite, body)
+    body = CITE.sub(cite, body)
     body = re.sub(r"\\(?:auto|c|C|eq)?ref\*?\{([^{}]{0,200})\}", lambda m: labels.get(m.group(1), ""), body)
-    if not entries:
-        notes.append("Your reference list is in a separate .bib file (or missing), so references and citations were not checked.")
+    if not entries and not bib:
+        notes.append("No reference list in this file. Add your .bib file to check references and citations.")
 
     doc = Document()
     if title:

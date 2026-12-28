@@ -351,7 +351,8 @@ def safe_name(filename: str) -> str:
 
 
 @app.post("/check")
-def check_paper(request: Request, csrf: str = Form(""), journal: str = Form(""), manuscript: UploadFile = File(None)):
+def check_paper(request: Request, csrf: str = Form(""), journal: str = Form(""), manuscript: UploadFile = File(None),
+                bib: UploadFile = File(None)):
     check_csrf(request, csrf)
     limit(request, "check", 30, 3600)
     if shutil.disk_usage(config.DATA_DIR).free < config.MIN_FREE_BYTES:
@@ -369,7 +370,8 @@ def check_paper(request: Request, csrf: str = Form(""), journal: str = Form(""),
         notes = []
         with DOCUMENTS:
             if latex.is_latex(data, manuscript.filename):
-                data, notes = latex.to_docx(data)
+                references = bib.file.read(latex.MAX_SOURCE + 1) if bib is not None and bib.filename else None
+                data, notes = latex.to_docx(data, references)
             report = pipeline.check(data, record["profile"])
         if notes:
             report["latex"] = notes
@@ -380,7 +382,10 @@ def check_paper(request: Request, csrf: str = Form(""), journal: str = Form(""),
         raise Flash("We could not read the structure of this document. Nothing was saved.", 500)
     anon = request.cookies.get("sr_anon") or secrets.token_urlsafe(24)
     owner = f"u{uid(request)}" if uid(request) else "a" + security.token_hash(anon)
-    job_id = jobs.create(owner, journal, safe_name(manuscript.filename), data, report)
+    name = safe_name(manuscript.filename)
+    if notes:
+        name = name.removesuffix(".docx") + ".tex"
+    job_id = jobs.create(owner, journal, name, data, report)
     db.run("UPDATE journals SET uses=uses+1 WHERE slug=?", journal)
     response = redirect(f"/jobs/{job_id}")
     set_cookie(response, "sr_anon", anon, 86400)

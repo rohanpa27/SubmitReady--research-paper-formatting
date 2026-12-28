@@ -3,7 +3,13 @@
   var drop = document.getElementById("drop");
   if (drop) {
     var input = drop.querySelector("input"), label = drop.querySelector("[data-filename]");
-    var show = function () { if (input.files.length) label.textContent = input.files[0].name; };
+    var bib = document.querySelector("[data-bib]");
+    if (bib) bib.hidden = true;  // only asked for once a .tex file is chosen
+    var show = function () {
+      if (!input.files.length) return;
+      label.textContent = input.files[0].name;
+      if (bib) bib.hidden = !/\.tex$/i.test(input.files[0].name);
+    };
     input.addEventListener("change", show);
     ["dragenter", "dragover"].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.add("over"); }); });
     ["dragleave", "drop"].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.remove("over"); }); });
