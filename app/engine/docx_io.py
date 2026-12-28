@@ -33,7 +33,11 @@ def load(data: bytes):
 def paragraph_text(p) -> str:
     """Visible text of a w:p element, including hyperlinks and tracked insertions."""
     parts = []
+    box = qn("w:txbxContent")
     for node in p.iter(qn("w:t"), qn("w:tab"), qn("w:br"), qn("w:noBreakHyphen")):
+        # a text box anchored here is not part of this paragraph's wording
+        if any(a.tag == box for a in _between(node, p)):
+            continue
         if node.tag == qn("w:t"):
             parts.append(node.text or "")
         elif node.tag == qn("w:noBreakHyphen"):
@@ -45,10 +49,19 @@ def paragraph_text(p) -> str:
     return "".join(parts)
 
 
+def _between(node, ancestor):
+    for parent in node.iterancestors():
+        if parent is ancestor:
+            return
+        yield parent
+
+
 def body_paragraphs(doc) -> list[tuple[object, bool]]:
     """All paragraphs in reading order as (element, is_inside_table)."""
     result = []
     for p in doc.element.body.iter(qn("w:p")):
+        if any(a.tag == qn("w:txbxContent") for a in p.iterancestors()):
+            continue  # figure labels and the like; they are not running text
         in_table = any(a.tag == qn("w:tbl") for a in p.iterancestors())
         result.append((p, in_table))
     return result

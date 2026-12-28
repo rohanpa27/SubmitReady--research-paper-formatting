@@ -145,3 +145,25 @@ def test_daily_backup():
     db.backup()
     db.backup()
     assert len(list((config.DATA_DIR / "backups").glob("app-*.db"))) == 1
+
+
+@pytest.mark.parametrize("sentence", [
+    "Scores lay in [0, 1] as in [1,2].", "OR 2.1, 95% CI [1, 3]; see [1] and [2].", "Phase III trials of CO and NO, CO and NO [1,2]."])
+def test_no_false_alarms_in_numbered_text(sentence):
+    found = titles(paper([sentence], ["1. A.", "2. B."]))
+    assert set(found) <= {"Citations and references"}, found
+
+
+def test_no_false_alarms_for_panels_and_supplements():
+    found = titles(paper(["See Figures 1A–C and 2b, and Supplementary Figure S2 [1]."], ["1. A."],
+                         extra=["Figure 1. A.", "Figure 2. B.", "Figure S1. C."]))
+    assert set(found) <= {"Citations and references"}, found
+
+
+@pytest.mark.parametrize("sentence,refs", [
+    ("As found (van der Berg et al., 2019; World Health Organization, 2020).", ["van der Berg, A. (2019). X.", "World Health Organization. (2020). Y."]),
+    ("Smith's (2018) model and Smith and Lee (2019, p. 4) agree.", ["Smith, J. (2018). A.", "Smith, J., & Lee, K. (2019). B."]),
+    ("Enrolled from (January 2020) onward (Smith, 2018).", ["Smith, J. (2018). A."])])
+def test_no_false_alarms_in_author_year_text(sentence, refs):
+    found = titles(paper([sentence], refs))
+    assert set(found) <= {"Citations and references"}, found

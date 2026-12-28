@@ -17,6 +17,7 @@ for _name, _aliases in SECTION_ALIASES.items():
 END_OF_MAIN = {"References", "Acknowledgements", "Funding", "Competing interests",
                "Data availability", "Author contributions", "Ethics statement"}
 CAPTION_RE = re.compile(r"^\s*(figure|fig\.|table)\s*S?(\d+)\b", re.I)
+SUPPLEMENT_RE = re.compile(r"^\s*(supplementary|supplemental|(figure|fig\.|table)\s*S\d)", re.I)
 WORD_RE = re.compile(r"\S*\w\S*")
 
 
@@ -168,7 +169,7 @@ def analyze(doc) -> Manuscript:
     captions = {"fig": set(), "table": set()}
     for p in nonempty:
         match = CAPTION_RE.match(p.text)
-        if match:
+        if match and not SUPPLEMENT_RE.match(p.text):
             captions["table" if match.group(1).lower() == "table" else "fig"].add(int(match.group(2)))
     body = doc.element.body
     drawings = sum(1 for _ in body.iter(qn("w:drawing"), qn("w:pict")))

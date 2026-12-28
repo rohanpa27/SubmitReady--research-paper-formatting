@@ -15,7 +15,11 @@ DOI_RE = re.compile(r"\b10\.\d{4,9}/[^\s\"<>]+")
 _PREFIX = re.compile(r"^\s*(\[\d+\]|\(\d+\)|\d+[.)])\s*")
 _BRACKETS = re.compile(r"\[(\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*)\]")
 COMMON = set("""DNA RNA USA UK EU US CI SD SE OR HR RR PCR HIV AIDS BMI ANOVA WHO MRI CT ECG EEG PDF DOI URL ORCID
-SARS COVID COVID-19 SARS-CoV-2 ID II III IV VI VII VIII IX XI XII NIH FDA IRB IQR SEM AM PM OK PhD MD BSc MSc AI IT""".split())
+SARS COVID COVID-19 SARS-CoV-2 ID CO NO CO2 NHS II III IV VI VII VIII IX XI XII NIH FDA IRB IQR SEM AM PM OK PhD MD BSc MSc AI IT""".split())
+
+
+MONTHS = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+          "November", "December", "Since", "In", "Until"}
 
 
 def _item(title, detail, status="review"):
@@ -43,6 +47,18 @@ def _text_paragraphs(ms: Manuscript) -> list:
     return [p for p in ms.paragraphs if id(p) not in reference_ids and p.text.strip()]
 
 
+def _bracket_citations(text: str) -> list[int]:
+    cited: list[int] = []
+    for match in _BRACKETS.finditer(text):
+        # "95% CI [1, 3]" and "x in [0, 1]" are intervals, not citations
+        if re.search(r"(\bCI|\bIQR|\brange|\bscale[ds]?(?:\s+to)?|\binterval|∈)\s*[,:=]?\s*$", text[:match.start()], re.I):
+            continue
+        numbers = expand(match.group(1))
+        if 0 not in numbers:
+            cited.extend(numbers)
+    return cited
+
+
 def _superscript_citations(paragraphs) -> list[int]:
     found: list[int] = []
     for p in paragraphs:
@@ -67,8 +83,7 @@ def citation_checks(ms: Manuscript) -> list[dict]:
     text = _text_paragraphs(ms)
     cited: list[int] = []
     for p in text:
-        for match in _BRACKETS.finditer(p.text):
-            cited.extend(expand(match.group(1)))
+        cited.extend(_bracket_citations(p.text))
     if not cited:
         raised = _superscript_citations(text)
         if len(set(raised)) >= 3:
@@ -78,7 +93,7 @@ def citation_checks(ms: Manuscript) -> list[dict]:
     if cited:
         unique = list(dict.fromkeys(cited))
         uncited = [n for n in range(1, total + 1) if n not in set(unique)]
-        missing = sorted({n for n in unique if n > total or n == 0})
+        missing = sorted({n for n in unique if n > total})
         if uncited:
             items.append(_item("References never cited", f"We found no citation for reference {_some(uncited)}.", "fix"))
         if missing:
@@ -91,7 +106,7 @@ def citation_checks(ms: Manuscript) -> list[dict]:
             items.append(_item("Citations and references", f"All {total} references are cited and in order.", "pass"))
         return items
 
-    body = "\n".join(p.text for p in text)
+    body = re.sub(r"['’]s\b", "", "\n".join(p.text for p in text))
     year = r"((?:19|20)\d\d[a-z]?)"
     mentions = set()
     for group in re.findall(r"\(([^()]*(?:19|20)\d\d[a-z]?[^()]*)\)", body):
@@ -99,7 +114,8 @@ def citation_checks(ms: Manuscript) -> list[dict]:
             found = re.search(rf"([A-Z][\w'’-]+)(?:\s+(?:et al\.?|(?:and|&)\s+[A-Z][\w'’-]+))?,?\s+{year}", part)
             if found:
                 mentions.add((found.group(1), found.group(2)))
-    mentions |= set(re.findall(rf"([A-Z][\w'’-]+)(?:\s+(?:et al\.?|(?:and|&)\s+[A-Z][\w'’-]+))?\s+\({year}\)", body))
+    mentions |= set(re.findall(rf"([A-Z][\w'’-]+)(?:\s+(?:et al\.?|(?:and|&)\s+[A-Z][\w'’-]+))?\s+\({year}(?:,\s*pp?\.[^()]*)?\)", body))
+    mentions = {(n, y) for n, y in mentions if n not in MONTHS}
     if not mentions:
         return []
     listed = [_PREFIX.sub("", p.text) for p in references]
@@ -108,7 +124,10 @@ def citation_checks(ms: Manuscript) -> list[dict]:
     for entry in listed:
         surname = re.match(r"\s*([A-Z][\w'’-]+)", entry)
         published = re.search(year, entry)
-        if surname and published and not any(n == surname.group(1) and y[:4] == published.group(1)[:4] for n, y in mentions):
+        authors = entry[:published.start()] if published else ""
+        if surname and published and not any(
+                (n == surname.group(1) or re.search(rf"(?<!\w){re.escape(n)}(?!\w)", authors)) and y[:4] == published.group(1)[:4]
+                for n, y in mentions):
             unused.append(f"{surname.group(1)} {published.group(1)}")
     if orphans:
         items.append(_item("Citations without a reference", f"No matching entry found for: {_some(orphans)}.", "fix"))
@@ -139,10 +158,11 @@ def callout_checks(ms: Manuscript) -> list[dict]:
         for p in ms.paragraphs:
             caption = CAPTION_RE.match(p.text)
             if caption and caption.group(1).lower().startswith(kind[:3].lower()) and not re.match(r"^\s*\w+\.?\s*\d+[a-z]?\s+(shows|presents|illustrates|summari|lists|displays)", p.text, re.I):
-                captions.append(int(caption.group(2)))
+                if not re.match(r"^\s*\w+\.?\s*S\d", p.text, re.I):  # supplementary items are numbered separately
+                    captions.append(int(caption.group(2)))
                 continue
-            for match in re.finditer(rf"\b{word}\s*(\d+[A-Za-z]?(?:\s*(?:,|and|&|–|-|to)\s*\d+[A-Za-z]?)*)", p.text, re.I):
-                numbers = re.sub(r"(?<=\d)[A-Za-z]\b", "", match.group(1))
+            for match in re.finditer(rf"\b{word}\s*(\d+[A-Za-z]?(?:\s*[–-]\s*[A-Za-z]\b)?(?:\s*(?:,|and|&|–|-|to)\s*\d+[A-Za-z]?(?:\s*[–-]\s*[A-Za-z]\b)?)*)", p.text, re.I):
+                numbers = re.sub(r"(?<=\d)[A-Za-z](?:\s*[–-]\s*[A-Za-z]\b)?", "", match.group(1))
                 mentions.extend(expand(re.sub(r"\s*(and|&|to)\s*", lambda m: "-" if m.group(1) == "to" else ",", numbers)))
         if not captions:
             continue
