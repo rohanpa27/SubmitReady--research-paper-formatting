@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SubmitReady — demo</title>
+<link rel="stylesheet" href="style.css">
+<style>
+.demobar{background:#17212b;color:#fff;font-size:.875rem;padding:8px 20px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:center}
+.demobar button{font:inherit;background:#fff;color:#17212b;border:0;border-radius:6px;padding:3px 10px;cursor:pointer}
+#boot{max-width:520px;margin:80px auto;padding:0 20px;text-align:center}
+</style>
+</head>
+<body>
+<div class="demobar" id="demobar" hidden>
+  <span><strong>Demo.</strong> Runs in your browser; your files stay on your computer. Reloading resets it.</span>
+  <button type="button" data-demo="sample">Use a sample paper</button>
+  <button type="button" data-demo="pro">Try Pro</button>
+  <button type="button" data-demo="admin">View as owner</button>
+</div>
+<div id="view"><div id="boot"><h1>SubmitReady</h1><p id="status" role="status">Loading the demo… the first visit takes up to a minute.</p></div></div>
+<script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+// Drives the built demo in a real browser. Run in CI:  node demo/browser_test.js http://localhost:8000
+const { chromium } = require("playwright");
+(async () => {
+  const base = process.argv[2], errors = [];
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.setDefaultTimeout(60000);
+  const step = async (name, fn) => { try { await fn(); console.log("PASS", name); } catch (e) { console.log("FAIL", name, e.message.split("\n")[0]); errors.push(name); } };
+  const see = (text) => page.waitForSelector(`text=${text}`);
+  await page.goto(base);
+  await step("starts", async () => { await page.waitForSelector("#journal", { timeout: 180000 }); });
+  await step("check a sample paper", async () => {
+    await page.click("[data-demo=sample]");
+    await page.selectOption("#journal", "frontiers");
+    await page.click('button:has-text("Check my paper")');
+    await see("Readiness report"); await see("Manuscript health");
+  });
+  const job = async () => page.evaluate(() => document.body.dataset.page);
+  let report;
+  await step("compare journals", async () => { report = await job(); await page.click("text=Where else does it fit?"); await see("Rules met"); await page.click("text=Back to the report"); });
+  await step("pro: format and download", async () => {
+    await page.click("[data-demo=pro]");
+    await page.click('button:has-text("Create formatted copy")'); await see("Your formatted copy is ready");
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("text=Download .docx")]);
+    if (!download.suggestedFilename().endsWith(".docx")) throw new Error("bad name " + download.suggestedFilename());
+  });
+  await step("pro: retraction check reaches Crossref", async () => { await page.click('button:has-text("Check for retracted references")'); await see("Retraction check"); await see("looked up in Crossref"); });
+  await step("pro: anonymize", async () => { await page.click("text=Anonymize for review"); await page.click('button:has-text("Create anonymized copy")'); await see("Your copy is ready"); });
+  await step("journal library and search", async () => { await page.click('nav >> text=Journals'); await page.fill('input[name=q]', "plos"); await page.click('button:has-text("Search")'); await page.click("text=PLOS ONE"); await see("formatting requirements"); });
+  await step("add a journal from pasted text", async () => {
+    await page.click('nav >> text=Journals'); await page.click("text=Add a journal");
+    await page.fill("#name", "Journal of Demos");
+    await page.fill("#text", "Manuscripts must be double-spaced. The abstract should not exceed 250 words. Include continuous line numbers. ".repeat(4));
+    await page.click('button:has-text("Read the guidelines")'); await see("Journal of Demos formatting requirements");
+  });
+  await step("statement builder", async () => { await page.click("nav >> text=Statements"); await page.fill("#authors", "A. Example"); await see("Competing interests"); await page.locator("#roles input").first().check(); await see("A. Example: Conceptualization."); });
+  await step("pricing and account", async () => { await page.click("nav >> text=Pricing"); await see("$10"); await page.click("nav >> text=Account"); await see("Pro plan"); });
+  await step("owner dashboard", async () => { await page.click("[data-demo=admin]"); await see("Reported problems"); });
+  console.log("page errors:", errors);
+  await browser.close();
+  process.exit(errors.length ? 1 : 0);
+})();
