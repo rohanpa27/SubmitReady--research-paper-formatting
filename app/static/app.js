@@ -26,5 +26,9 @@
       if (button) { button.textContent = form.dataset.busy; button.setAttribute("aria-busy", "true"); setTimeout(function () { button.disabled = true; }, 0); }
     });
   });
+  document.querySelectorAll("[data-print]").forEach(function (button) {
+    button.hidden = false;
+    button.addEventListener("click", function () { window.print(); });
+  });
   window.addEventListener("pageshow", function (e) { if (e.persisted) location.reload(); });
 })();
