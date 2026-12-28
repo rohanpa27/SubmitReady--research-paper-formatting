@@ -35,8 +35,8 @@ domain availability was **not** checked. Check `submitready.com`, `.app`, `.io` 
 | Service | For | Notes |
 |---|---|---|
 | Anthropic API | reading guidelines | set a monthly spend limit |
-| Stripe | subscriptions | create a $10/month price; webhook `/stripe/webhook` with `checkout.session.completed` and `customer.subscription.*`; enable the customer portal; test in test mode first |
-| Email (SMTP) | password reset, support | |
+| Stripe | subscriptions | create a $10/month price (and, if wanted, a yearly one for `STRIPE_PRICE_ID_ANNUAL`); webhook `/stripe/webhook` with `checkout.session.completed` and `customer.subscription.*`; enable the customer portal; test in test mode first |
+| Email (SMTP) | email confirmation, password reset, support | once set, new users must confirm their email before downloading |
 
 ## 6. Legal — you
 Have the privacy policy and terms reviewed; add your legal name and address. If you will

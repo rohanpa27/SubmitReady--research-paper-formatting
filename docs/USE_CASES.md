@@ -14,16 +14,15 @@ Filter: useful, fast, costs little to run, needs little attention from the owner
 | Add thesis, conference or grant guidelines | students, grant writers | Free | about $0.10–0.25 once each with AI |
 
 ## Worth building next, in order
-1. **Email verification.** Protects the free limit. Needs only the SMTP already supported.
-2. **Annual plan ($80–90).** A Stripe price and a button; less churn between papers.
-3. **"Rules confirmed by users" badge.** Lets users verify the library instead of you.
-4. **Lab or department plan.** One invoice, several seats. Build when a lab asks.
-5. **Missing-DOI finder** through Crossref, so the retraction check covers more references.
-6. **LaTeX checks** (health checks and limits only, no rewriting).
+1. **Lab or department plan.** One invoice, several seats. Build when a lab asks.
+2. **LaTeX checks** (health checks and limits only, no rewriting).
+
+Already built from the earlier list: email verification (when SMTP is set), optional yearly price,
+"researchers checked these rules" count, missing-DOI finder.
 
 ## Deliberately left out
-- Writing, paraphrasing, summarising or cover-letter generation: breaks the "not AI writing" promise
-  and adds cost per use.
+- AI writing, paraphrasing or summarising: breaks the "not AI writing" promise and adds cost per use.
+  (The cover letter builder is a fixed template filled with the author's own words.)
 - Plagiarism checking and journal recommendation by topic: need paid data and ongoing support.
 - PDF input: unreliable to parse, which creates support work.
 
