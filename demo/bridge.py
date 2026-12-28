@@ -80,6 +80,7 @@ def start():
 
 
 async def handle_async(method: str, url: str, body: bytes = b"", content_type: str = "") -> tuple[int, dict, bytes]:
+    body = bytes(body)  # the browser hands over a memoryview, which the form parser cannot search
     path, _, query = url.partition("#")[0].partition("?")
     headers = [(b"host", b"demo.local"), (b"content-length", str(len(body)).encode())]
     if content_type:

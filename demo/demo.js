@@ -32,6 +32,7 @@
   }
 
   async function show(url, method, body, type) {
+    var requested = url;
     var response = await call(method || "GET", url, body, type);
     for (var i = 0; i < 5 && response.status === 303; i++) {
       url = response.headers.location;
@@ -43,7 +44,8 @@
     doc.querySelectorAll("script").forEach(function (s) { s.remove(); });
     view.replaceChildren.apply(view, Array.from(doc.body.childNodes));
     document.title = doc.title + " (demo)";
-    current = url.split("#")[0];
+    // a failed form post has no page of its own to come back to
+    if (!(method === "POST" && response.status >= 400 && url === requested)) current = url.split("#")[0];
     if (location.hash !== "#" + current) history.pushState(null, "", "#" + current);
     scripts.forEach(function (src) {
       var tag = document.createElement("script");

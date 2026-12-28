@@ -25,7 +25,8 @@ def test_whole_journey_without_a_server():
     bridge.cookies.clear()
     bridge.start()
     assert bridge.handle("GET", "/")[0] == 200
-    status, headers, _ = bridge.handle("POST", "/check", *multipart(bridge.sample_paper()))
+    body, content_type = multipart(bridge.sample_paper())
+    status, headers, _ = bridge.handle("POST", "/check", memoryview(body), content_type)  # what the browser passes
     assert status == 303
     job = headers["location"]
     assert b"Readiness report" in bridge.handle("GET", job)[2]
