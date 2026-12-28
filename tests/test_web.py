@@ -93,7 +93,7 @@ def test_expired_files_are_purged(client, sample):
 
 
 def test_bad_uploads_and_forged_forms(client, sample):
-    assert "not a .docx" in upload(client, b"%PDF").text
+    assert "This is a PDF" in upload(client, b"%PDF").text
     assert client.post("/check", data={"journal": "plos-one"}).status_code == 403
     big = client.post("/check", content=b"x", headers={"content-length": str(50 * 1024 * 1024)})
     assert big.status_code == 413

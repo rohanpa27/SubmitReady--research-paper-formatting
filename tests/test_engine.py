@@ -95,3 +95,10 @@ def test_empty_document_does_not_crash():
     Document().save(buffer)
     for row in db.list_journals():
         pipeline.format_document(buffer.getvalue(), profile(row["slug"]), pipeline.COMMON_LAYOUT)
+
+
+@pytest.mark.parametrize("data,words", [(b"%PDF-1.7", "PDF"), (b"\xd0\xcf\x11\xe0x", ".doc file"), (b"{\\rtf1", "Rich Text"),
+                                        (b"% x\n\\documentclass{article}", "LaTeX"), (b"hello", "not a .docx")])
+def test_wrong_file_types_are_explained(data, words):
+    with pytest.raises(BadDocument, match=words):
+        load(data)

@@ -15,9 +15,23 @@ class BadDocument(ValueError):
     """The upload is not a Word document we can safely work with."""
 
 
+def _wrong_type(data: bytes) -> str:
+    save_as = " In Word choose File → Save As → Word Document (.docx)."
+    head = data[:4096].lstrip()
+    if head.startswith(b"%PDF"):
+        return "This is a PDF. Upload the Word file you made it from. If you only have the PDF, open it in Word, check the result, and save it as .docx."
+    if data.startswith(b"\xd0\xcf\x11\xe0"):
+        return "This is an older .doc file, or a password-protected one." + save_as
+    if head.startswith(b"{\\rtf"):
+        return "This is a Rich Text (.rtf) file." + save_as
+    if b"\\documentclass" in data[:4096]:
+        return "This is a LaTeX source file. We currently work with Word (.docx) files only."
+    return "This is not a .docx file." + save_as
+
+
 def load(data: bytes):
     if not data.startswith(b"PK"):
-        raise BadDocument("This is not a .docx file. In Word choose File → Save As → Word Document (.docx).")
+        raise BadDocument(_wrong_type(data))
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             infos = archive.infolist()
