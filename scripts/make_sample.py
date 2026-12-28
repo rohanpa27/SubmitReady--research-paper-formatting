@@ -23,6 +23,8 @@ def build() -> bytes:
     normal.font.name, normal.font.size = "Calibri", Pt(10)
     doc.add_paragraph("Sleep duration and memory recall in first-year students: a fictional example study", style="Title")
     doc.add_paragraph("Running title: Sleep and memory")
+    doc.add_paragraph("Jane Doe, Richard Roe")
+    doc.add_paragraph("Department of Examples, Invented University. Email: jane@example.org")
     doc.add_heading("Abstract", 1)
     doc.add_paragraph("Background: This is an invented example used to test formatting. " + "Students sleep variably. " * 10)
     doc.add_paragraph("Results: Recall differed between the invented groups. " + "The effect was small. " * 8)

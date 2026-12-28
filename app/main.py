@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import contextlib
+import io
 import logging
 import re
 import secrets
 import shutil
 import threading
 import time
+import zipfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import quote, urlparse
@@ -19,7 +21,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
 
 from . import billing, config, db, jobs, mail, security
-from .engine import anonymize, dois, latex, pipeline, retractions
+from .engine import anonymize, dois, latex, package, pipeline, retractions
 from .engine.analyze import analyze
 from .engine.docx_io import BadDocument, load
 from .engine.extract import extract_profile
@@ -619,6 +621,78 @@ def anonymize_download(request: Request, job_id: str):
     if not path.exists():
         raise HTTPException(404)
     return FileResponse(path, media_type=DOCX_TYPE, filename="anonymized manuscript.docx")
+
+
+def package_job(request: Request, job_id: str) -> dict:
+    require_pro(request)
+    job = load_job(request, job_id)
+    if job["report"].get("latex"):
+        raise Flash("Submission packages are made from Word files.")
+    return job
+
+
+@app.get("/jobs/{job_id}/package", response_class=HTMLResponse)
+def package_page(request: Request, job_id: str):
+    return render(request, "package.html", job=package_job(request, job_id), result=None)
+
+
+@app.post("/jobs/{job_id}/package", response_class=HTMLResponse)
+def package_run(request: Request, job_id: str, csrf: str = Form(""), extras: str = Form(""),
+                review: str = Form(""), review_file: UploadFile = File(None)):
+    check_csrf(request, csrf)
+    job = package_job(request, job_id)
+    user = request.state.user
+    if needs_verification(user):
+        raise Flash("Please confirm your email first: we sent you a link. You can send another from your Account page.", 403)
+    journal = db.get_journal(job["slug"], viewer(request))
+    if not journal:
+        raise Flash("That journal profile no longer exists.")
+    limit(request, "package", 30, 3600, f"u{user['id']}")
+    if review_file is not None and review_file.filename:
+        blob = review_file.file.read(2_000_001)
+        if len(blob) > 2_000_000:
+            raise Flash("The reviewer file is too large. Paste the comments instead.", 413)
+        try:
+            uploaded = ("\n".join(p.text for p in load(blob).paragraphs) if review_file.filename.lower().endswith(".docx")
+                        else blob.decode("utf-8-sig", errors="replace"))
+        except BadDocument as exc:
+            raise Flash(str(exc))
+        review = f"{review}\n\n{uploaded}"
+    credit = None
+    if not job["formatted"]:  # one manuscript is one download, however many files come out
+        maximum = quota(user)[1]
+        credit = db.reserve_credit(user["id"], job_id, maximum)
+        if credit is None:
+            raise Flash(f"You’ve used all {maximum} formatted downloads for the last {config.PERIOD_DAYS} days.", 402)
+    try:
+        with DOCUMENTS:
+            output, result = package.build(original(job_id), journal["profile"], pipeline.COMMON_LAYOUT if extras else None,
+                                           journal["profile"]["name"], review[:200_000])
+    except Exception as exc:
+        if credit:
+            db.run("DELETE FROM usage WHERE id=?", credit)
+        if isinstance(exc, (BadDocument, pipeline.IntegrityError)):
+            raise Flash(str(exc) + " You were not charged a download.")
+        log.exception("package failed")
+        raise Flash("We couldn’t build the files for this document. You were not charged a download.", 500)
+    (jobs.folder(job_id) / "package.zip").write_bytes(output)
+    # the formatted manuscript can also be downloaded from the report on its own
+    with zipfile.ZipFile(io.BytesIO(output)) as archive:
+        (jobs.folder(job_id) / "formatted.docx").write_bytes(archive.read("Manuscript.docx"))
+    import json
+    kept = {k: v for k, v in job["report"].items() if k in ("retractions", "dois")}
+    db.run("UPDATE jobs SET report=?, formatted=1, owner=? WHERE id=?",
+           json.dumps({**kept, **result["report"]}), f"u{user['id']}", job_id)
+    return render(request, "package.html", job=job, result=result)
+
+
+@app.get("/jobs/{job_id}/package.zip")
+def package_download(request: Request, job_id: str):
+    job = package_job(request, job_id)
+    path = jobs.folder(job_id) / "package.zip"
+    if not path.exists():
+        raise HTTPException(404)
+    return FileResponse(path, media_type="application/zip", filename=f"{Path(job['filename']).stem} - submission.zip")
 
 
 @app.get("/statements", response_class=HTMLResponse)

@@ -41,6 +41,13 @@ const { chromium } = require("playwright");
   await step("pro: retraction check reaches Crossref", async () => { await page.click('button:has-text("Check for retracted references")'); await see("Retraction check"); await see("looked up in Crossref"); });
   await step("pro: missing DOIs", async () => { await page.click('button:has-text("Find missing DOIs")'); await see("searched in Crossref"); });
   await step("pro: anonymize", async () => { await page.click("text=Anonymize for review"); await page.click('button:has-text("Create anonymized copy")'); await see("Your copy is ready"); });
+  await step("pro: submission files", async () => {
+    await page.click("text=Back to the report"); await page.click("a:has-text('Build submission files')");
+    await page.fill("#review", "Reviewer 1\n1. Please clarify the sample size.");
+    await page.click('button:has-text("Build submission files")'); await see("Your files are ready"); await see("Figures/Figure 1.jpg");
+    const [download] = await Promise.all([page.waitForEvent("download"), page.click("text=Download all files")]);
+    if (!download.suggestedFilename().endsWith(".zip")) throw new Error("bad name " + download.suggestedFilename());
+  });
   await step("journal library and search", async () => { await page.click('nav >> text=Journals'); await page.fill('input[name=q]', "plos"); await page.click('button:has-text("Search")'); await page.waitForFunction(() => (document.body.dataset.page || "").includes("q=plos")); await page.click("text=PLOS ONE"); await see("formatting requirements"); });
   await step("add a journal from pasted text", async () => {
     await page.click('nav >> text=Journals'); await page.click("text=Add a journal");

@@ -4,7 +4,7 @@
   var py, bridge, current = "/";
   try {
     py = await loadPyodide();
-    await py.loadPackage(["lxml", "fastapi", "jinja2", "micropip"]);
+    await py.loadPackage(["lxml", "fastapi", "jinja2", "micropip", "Pillow"]);
     await py.pyimport("micropip").install(["python-docx==1.2.0", "python-multipart"]);
     var bundle = await (await fetch("app.zip")).arrayBuffer();
     py.unpackArchive(bundle, "zip", { extractDir: "/srv" });

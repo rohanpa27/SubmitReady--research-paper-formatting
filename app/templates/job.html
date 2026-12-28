@@ -31,6 +31,13 @@
 <p class="hint">Automatic pattern checks. Use your judgement: they can miss things or flag correct ones.</p>
 <ul class="checks">{% for i in health %}<li class="{{ i.status }}"><span class="mark">{{ {'pass':'OK','fix':'Fix','review':'Check'}[i.status] }}</span><div><strong>{{ i.title }}</strong><p>{{ i.detail }}</p></div></li>{% endfor %}</ul>
 {% endif %}
+{% if not report.latex %}
+<div class="card">
+  <h2>All your submission files</h2>
+  <p>Title page, blinded manuscript, tables, figure legends, figures as JPEGs and a response to reviewers, in one .zip.</p>
+  <a class="btn" href="{{ '/jobs/%s/package' % job.id if pro else '/pricing' }}">{{ 'Build submission files' if pro else 'Get them with Pro' }}</a>
+</div>
+{% endif %}
 <div class="actions">
   <a class="btn ghost" href="/jobs/{{ job.id }}/compare">Where else does it fit?</a>
   <a class="btn ghost" href="/statements?journal={{ journal.name|urlencode }}">Write a cover letter</a>

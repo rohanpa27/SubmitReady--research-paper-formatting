@@ -13,6 +13,7 @@
 <tr><td>Check references for retractions</td><td>No</td><td>Yes</td></tr>
 <tr><td>Find DOIs missing from references</td><td>No</td><td>Yes</td></tr>
 <tr><td>Anonymized copy for double-blind review</td><td>No</td><td>Yes</td></tr>
+<tr><td>All submission files in one .zip (title page, blinded manuscript, tables, legends, figures, response to reviewers)</td><td>No</td><td>Yes</td></tr>
 {% if config.ai_enabled() %}<tr><td>Restyle the reference list, {{ config.RESTYLE_LIMIT }} papers every 30 days</td><td>No</td><td>Yes</td></tr>{% endif %}
 </table>
 <p><a class="btn ghost" href="{{ '/account' if user else '/signup' }}">{{ 'Open your account' if user else 'Create a free account' }}</a></p>
