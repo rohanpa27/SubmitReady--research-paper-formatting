@@ -212,3 +212,8 @@ def test_an_older_database_is_upgraded_in_place(client):
     db.init()  # running again is harmless
     signup(client)
     assert client.get("/account").status_code == 200
+
+
+def test_uploads_stop_before_the_disk_fills(client, sample, monkeypatch):
+    monkeypatch.setattr(config, "MIN_FREE_BYTES", 10**18)
+    assert upload(client, sample).status_code == 503

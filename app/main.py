@@ -1,9 +1,11 @@
 """SubmitReady web application."""
 from __future__ import annotations
 
+import contextlib
 import logging
 import re
 import secrets
+import shutil
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -118,6 +120,10 @@ async def on_http(request: Request, exc: HTTPException):
 def check_csrf(request: Request, token: str) -> None:
     if not secrets.compare_digest(token.encode(), request.cookies.get("sr_csrf", "").encode()) or not token:
         raise Flash("Your form expired. Go back, reload the page and try again.", 403)
+
+
+# parsing documents is the memory-hungry part; cap it so a small server survives a busy moment
+DOCUMENTS = threading.BoundedSemaphore(4)
 
 
 def limit(request: Request, action: str, count: int, window: int, who: str = "") -> None:
@@ -348,6 +354,9 @@ def safe_name(filename: str) -> str:
 def check_paper(request: Request, csrf: str = Form(""), journal: str = Form(""), manuscript: UploadFile = File(None)):
     check_csrf(request, csrf)
     limit(request, "check", 30, 3600)
+    if shutil.disk_usage(config.DATA_DIR).free < config.MIN_FREE_BYTES:
+        log.error("disk nearly full: refusing uploads")
+        raise Flash("We are unusually busy and cannot take new files for a little while. Please try again soon.", 503)
     record = db.get_journal(journal, uid(request))
     if not record:
         raise Flash("Choose a journal from the list.")
@@ -357,7 +366,8 @@ def check_paper(request: Request, csrf: str = Form(""), journal: str = Form(""),
     if len(data) > config.MAX_UPLOAD_BYTES:
         raise Flash("That file is over 15 MB. Compress the images in Word and try again.", 413)
     try:
-        report = pipeline.check(data, record["profile"])
+        with DOCUMENTS:
+            report = pipeline.check(data, record["profile"])
     except BadDocument as exc:
         raise Flash(str(exc))
     except Exception:
@@ -417,9 +427,11 @@ def job_format(request: Request, job_id: str, csrf: str = Form(""), extras: str 
         restyle_credit = db.reserve_credit(user["id"], job_id, config.RESTYLE_LIMIT, "restyle")
     try:
         data = (jobs.folder(job_id) / "original.docx").read_bytes()
-        output, report = pipeline.format_document(
-            data, journal["profile"], pipeline.COMMON_LAYOUT if extras else None,
-            restyle_references=restyle_credit is not None)
+        # restyling waits on the AI service, so it must not hold one of the slots meanwhile
+        with contextlib.nullcontext() if restyle_credit is not None else DOCUMENTS:
+            output, report = pipeline.format_document(
+                data, journal["profile"], pipeline.COMMON_LAYOUT if extras else None,
+                restyle_references=restyle_credit is not None)
     except Exception as exc:
         for reserved in (credit, restyle_credit):
             if reserved:
