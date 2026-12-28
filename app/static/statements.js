@@ -40,12 +40,35 @@
       none: "No new data were created or analysed in this study." }[$("data").value];
     if (data) out.push("Data availability\n" + data);
     $("output").textContent = out.join("\n\n");
+    letter(coi);
+  }
+  function letter(coi) {
+    var title = $("title").value.trim();
+    $("letterbox").hidden = !title;
+    if (!title) return;
+    var journal = $("journal").value.trim() || "[journal name]", type = $("type").value;
+    var finding = $("finding").value.trim(), fit = $("fit").value.trim(), sender = $("sender").value.trim();
+    var body = ["Dear Editor,",
+      "Please consider our manuscript, “" + title + "”, for publication in " + journal + " as " + (/^[aeiou]/.test(type) ? "an " : "a ") + type + "."];
+    if (finding) body.push(end(finding));
+    if (fit) body.push(end(fit));
+    var statements = [];
+    if ($("exclusive").checked) statements.push("This manuscript has not been published and is not under consideration elsewhere.");
+    if ($("approved").checked) statements.push("All authors have read and approved the submitted version.");
+    statements.push(coi ? end(coi) : "The authors declare no competing interests.");
+    body.push(statements.join(" "), "Thank you for your consideration.", "Yours sincerely,\n" + (sender || "[your name]"));
+    $("letter").textContent = body.join("\n\n");
+  }
+  function copier(button, source) {
+    var label = $(button).textContent;
+    $(button).addEventListener("click", function () {
+      navigator.clipboard.writeText($(source).textContent).then(function () { $(button).textContent = "Copied"; setTimeout(function () { $(button).textContent = label; }, 1500); });
+    });
   }
   $("authors").addEventListener("input", function () { drawRoles(); write(); });
-  ["funding", "coi", "data", "link"].forEach(function (id) { $(id).addEventListener("input", write); });
+  ["funding", "coi", "data", "link", "title", "journal", "type", "finding", "fit", "sender", "exclusive", "approved"].forEach(function (id) { $(id).addEventListener("input", write); });
   $("statements").addEventListener("submit", function (e) { e.preventDefault(); });
-  $("copy").addEventListener("click", function () {
-    navigator.clipboard.writeText($("output").textContent).then(function () { $("copy").textContent = "Copied"; setTimeout(function () { $("copy").textContent = "Copy"; }, 1500); });
-  });
+  copier("copy", "output");
+  copier("copyletter", "letter");
   write();
 })();

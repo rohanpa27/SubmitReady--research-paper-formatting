@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}CRediT author contribution and declaration statement builder — {{ site }}{% endblock %}
-{% block description %}Free builder for CRediT author contributions, competing interests, funding and data availability statements. Runs in your browser.{% endblock %}
+{% block title %}Free CRediT statement and journal cover letter builder — {{ site }}{% endblock %}
+{% block description %}Free builder for CRediT author contributions, competing interests, funding, data availability and journal cover letters. Runs in your browser.{% endblock %}
 {% block content %}
-<h1>Author statement builder</h1>
+<h1>Statement and cover letter builder</h1>
 <p class="lede">Tick what is true, copy the result into your paper. It runs in your browser; nothing you type is sent to us.</p>
 <noscript><p class="notice">This tool needs JavaScript.</p></noscript>
 <form id="statements" class="card">
@@ -13,7 +13,18 @@
   <label for="data">Data availability</label>
   <select id="data"><option value="">Leave out</option><option value="request">Available from the corresponding author on reasonable request</option><option value="repo">In a public repository</option><option value="paper">All in the paper and its supplementary files</option><option value="none">No new data</option></select>
   <label for="link">Repository link or DOI</label><input id="link">
+  <h2 id="cover">Cover letter</h2>
+  <p class="hint">Fill in the paper title to get a letter. Edit it before you send it.</p>
+  <label for="title">Paper title</label><input id="title">
+  <label for="journal">Journal</label><input id="journal" value="{{ request.query_params.get('journal', '')[:200] }}">
+  <label for="type">Article type</label><select id="type"><option>original research article</option><option>review article</option><option>case report</option><option>short communication</option><option>protocol</option></select>
+  <label for="finding">Your main finding, in one or two sentences</label><textarea id="finding" rows="3"></textarea>
+  <label for="fit">Why it suits this journal’s readers</label><textarea id="fit" rows="2"></textarea>
+  <label for="sender">Corresponding author, with affiliation and email</label><textarea id="sender" rows="3"></textarea>
+  <label class="check"><input type="checkbox" id="exclusive"> The paper is not published or under consideration elsewhere</label>
+  <label class="check"><input type="checkbox" id="approved"> All authors have read and approved this version</label>
 </form>
 <div class="card"><h2>Your statements</h2><pre id="output" class="output" aria-live="polite"></pre><button class="btn" id="copy" type="button">Copy</button></div>
+<div class="card" id="letterbox" hidden><h2>Your cover letter</h2><pre id="letter" class="output" aria-live="polite"></pre><button class="btn" id="copyletter" type="button">Copy letter</button></div>
 <script src="/static/statements.js" defer></script>
 {% endblock %}

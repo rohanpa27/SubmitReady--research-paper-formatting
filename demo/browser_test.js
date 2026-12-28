@@ -45,7 +45,7 @@ const { chromium } = require("playwright");
     await page.fill("#text", "Manuscripts must be double-spaced. The abstract should not exceed 250 words. Include continuous line numbers. ".repeat(4));
     await page.click('button:has-text("Read the guidelines")'); await see("Journal of Demos formatting requirements");
   });
-  await step("statement builder", async () => { await page.click("nav >> text=Statements"); await page.fill("#authors", "A. Example"); await see("Competing interests"); await page.locator("#roles input").first().check(); await see("A. Example: Conceptualization."); });
+  await step("statement builder", async () => { await page.click("nav >> text=Statements"); await page.fill("#authors", "A. Example"); await see("Competing interests"); await page.locator("#roles input").first().check(); await see("A. Example: Conceptualization."); await page.fill("#title", "A study"); await see("Please consider our manuscript"); });
   await step("pricing and account", async () => { await page.click("nav >> text=Pricing"); await see("$10"); await page.click("nav >> text=Account"); await see("Pro plan"); });
   await step("owner dashboard", async () => { await page.click("[data-demo=admin]"); await see("Reported problems"); });
   console.log("page errors:", errors);

@@ -32,6 +32,7 @@
 {% endif %}
 <div class="actions">
   <a class="btn ghost" href="/jobs/{{ job.id }}/compare">Where else does it fit?</a>
+  <a class="btn ghost" href="/statements?journal={{ journal.name|urlencode }}">Write a cover letter</a>
   {% if pro %}
   <form method="post" action="/jobs/{{ job.id }}/retractions" data-busy="Asking Crossref…"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost">Check for retracted references</button></form>
   <form method="post" action="/jobs/{{ job.id }}/dois" data-busy="Searching Crossref…"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost" title="Sends the reference entries that have no DOI to Crossref">Find missing DOIs</button></form>
