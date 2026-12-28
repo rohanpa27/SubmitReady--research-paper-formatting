@@ -14,6 +14,7 @@ def build() -> Path:
         shutil.copy(ROOT / "demo" / name, OUT / name)
     for name in ("style.css", "app.js", "statements.js"):
         shutil.copy(ROOT / "app" / "static" / name, OUT / name)
+    shutil.copytree(ROOT / "app" / "static" / "fonts", OUT / "fonts", dirs_exist_ok=True)
     # only what the app needs to run: no tests, notes or settings
     with zipfile.ZipFile(OUT / "app.zip", "w", zipfile.ZIP_DEFLATED) as archive:
         for path in sorted((ROOT / "app").rglob("*")):
