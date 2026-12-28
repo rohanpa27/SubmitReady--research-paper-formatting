@@ -277,9 +277,10 @@ def test_visitor_adds_a_journal_while_checking_and_keeps_it(client, sample):
 
 def test_visitor_additions_are_limited_and_expire(client, sample):
     from app import jobs
-    for n in range(3):
-        assert check_with_new_journal(client, sample, new_name=f"J{n}").status_code == 200
-    assert check_with_new_journal(client, sample, new_name="J4").status_code == 429
+    assert check_with_new_journal(client, sample, new_name="J0", new_text="too short").status_code == 400
+    assert check_with_new_journal(client, sample, new_name="J1").status_code == 200  # the failed try was not counted
+    page = check_with_new_journal(client, sample, new_name="J2")
+    assert page.status_code == 429 and "one journal a day" in page.text
     db.run("UPDATE journals SET created=0 WHERE name LIKE 'J_'")
     jobs.purge_expired()
     assert db.one("SELECT COUNT(*) FROM journals WHERE owner_id<-1")[0] == 0
@@ -294,3 +295,12 @@ def test_missing_file_does_not_use_up_an_addition(client):
 def test_visitor_can_add_from_the_library_page_and_see_it(client):
     page = client.post("/journals/new", data={"csrf": token(client), "name": "Journal of Library", "text": GUIDE})
     assert page.status_code == 200 and "Journal of Library formatting requirements" in page.text
+
+
+def test_visitor_tries_are_capped_and_accounts_are_not_held_to_one(client, sample):
+    for _ in range(3):
+        assert check_with_new_journal(client, sample, new_text="too short").status_code == 400
+    assert check_with_new_journal(client, sample).status_code == 429
+    signup(client)
+    for name in ("Journal A", "Journal B"):
+        assert check_with_new_journal(client, sample, new_name=name).status_code == 200

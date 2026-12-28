@@ -61,5 +61,11 @@ class RateLimiter:
             queue.append(now)
             return True
 
+    def release(self, key: str) -> None:
+        """Give back the most recent hit, for work that did not happen."""
+        with self.lock:
+            if self.hits.get(key):
+                self.hits[key].pop()
+
 
 limiter = RateLimiter()

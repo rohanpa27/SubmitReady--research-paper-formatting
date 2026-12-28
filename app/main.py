@@ -264,7 +264,11 @@ def journal_list(request: Request, q: str = ""):
 
 
 def create_journal(request: Request, name: str, url: str, text: str) -> str:
-    """Read a journal's guidelines and save its profile. Returns the slug."""
+    """Read a journal's guidelines and save its profile. Returns the slug.
+
+    A visitor without an account gets one added journal a day. A failed or unnecessary read
+    does not use it up, but tries are capped because each one can cost an AI call.
+    """
     name, url, text = name.strip()[:150], url.strip()[:500], text.strip()
     if not name:
         raise Flash("Please enter the journal’s name.")
@@ -272,15 +276,30 @@ def create_journal(request: Request, name: str, url: str, text: str) -> str:
         limit(request, "extract", 10, 86400, f"u{request.state.user['id']}")
         owner = request.state.user["id"]
     else:
-        limit(request, "extract-anon", 3, 86400)
+        key = f"extract-anon:{client_ip(request)}"
+        if not security.limiter.allow(key, 1, 86400):
+            raise Flash("Without an account you can add one journal a day. Create a free account to add more.", 429)
         owner = anon_owner(anon_token(request))
+    saved = False
+    try:
+        if not request.state.user:
+            limit(request, "extract-anon-try", 3, 86400)
+        slug, saved = read_and_save(request, name, url, text, owner)
+    finally:
+        if not saved and not request.state.user:
+            security.limiter.release(key)
+    return slug
+
+
+def read_and_save(request: Request, name: str, url: str, text: str, owner: int) -> tuple[str, bool]:
+    """Returns (slug, whether a new journal was saved)."""
     limit(request, "extract-all", 300, 86400, "everyone")
     shared = False
     if url:
         existing = db.one("""SELECT slug FROM journals WHERE shared=1 AND status!='unverified'
                              AND json_extract(profile,'$.source_url')=?""", url)
         if existing:
-            return existing['slug']
+            return existing['slug'], False
     try:
         if url and not text:
             text = fetch_text(url)
@@ -294,7 +313,7 @@ def create_journal(request: Request, name: str, url: str, text: str) -> str:
         raise Flash(str(exc))
     if not (profile["layout"] or profile["limits"] or profile["required_sections"] or profile["reference_style"]):
         raise Flash("We could not find any formatting rules in that text. Check that it is the author guidelines page.")
-    return db.add_journal(profile, owner, shared)
+    return db.add_journal(profile, owner, shared), True
 
 
 @app.get("/journals/new", response_class=HTMLResponse)
