@@ -140,3 +140,24 @@ def test_package_route_is_pro_only_and_uses_one_download(client, sample):
     client.post(f"{job}/package", data={"csrf": token(client)})
     assert db.one("SELECT COUNT(*) FROM usage WHERE kind='format'")[0] == 1
     assert client.get(f"{job}/download").status_code == 200
+
+
+def test_every_word_file_is_times_11_black_double_spaced():
+    from docx.oxml.ns import qn
+    files, _ = build("Reviewer 1\n1. Shorten it.")
+    for name, blob in files.items():
+        if not name.endswith(".docx"):
+            continue
+        doc = load(blob)
+        for run in doc.element.body.iter(qn("w:r")):
+            rpr = run.rPr
+            assert rpr.rFonts.get(qn("w:ascii")) == "Times New Roman", name
+            assert rpr.sz.get(qn("w:val")) == "22" and rpr.color.get(qn("w:val")) == "000000", name
+        for paragraph in doc.element.body.iter(qn("w:p")):
+            if paragraph_text(paragraph).strip():
+                assert paragraph.pPr.spacing.get(qn("w:line")) == "480", name
+        styles = doc.styles.element
+        assert all(c.get(qn("w:val")) == "000000" and c.get(qn("w:themeColor")) is None for c in styles.iter(qn("w:color"))), name
+        assert next(styles.iter(qn("w:pBdr"), qn("w:shd")), None) is None, name
+        if name not in ("Title page.docx", "Manuscript.docx"):  # these two keep the uploader's own file details
+            assert "python-docx" not in f"{doc.core_properties.author}{doc.core_properties.comments}", name

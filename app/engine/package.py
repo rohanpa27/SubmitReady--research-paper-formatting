@@ -12,14 +12,14 @@ from dataclasses import dataclass, field
 
 from docx import Document
 from docx.oxml.ns import qn
-from docx.shared import Inches, Pt
+from docx.shared import Inches
 from PIL import Image
 
 from . import anonymize as blind
 from . import pipeline
 from .analyze import analyze, count_words
 from .docx_io import load, paragraph_text
-from .format import apply_layout, save
+from .format import apply_layout, house_style, save
 
 # "Figure 1." or "Table S2:" starts a caption; "Figure 1 shows that" is body text
 CAPTION = re.compile(r"^\s*(?P<supp>supplementa(?:ry|l)\s+)?(?P<kind>figure|fig\.?|table)\s*(?P<s>S)?(?P<n>\d+)\s*(?:[.:|–—-]|$)", re.I)
@@ -136,8 +136,8 @@ def _subset(data: bytes, keep: set[int]):
 
 
 def _layout_only(layout: dict) -> dict:
-    """Line numbers and double spacing belong in the manuscript, not in tables or title pages."""
-    return {k: v for k, v in layout.items() if k in ("font_name", "page_size", "margin_in")}
+    """Line numbers belong in the manuscript, not in tables or title pages."""
+    return {k: v for k, v in layout.items() if k in ("page_size", "margin_in")}
 
 
 # ---------------------------------------------------------------- figures
@@ -274,15 +274,19 @@ def parse_review(text: str) -> list[dict]:
     return [g for g in groups if g["items"] or g["reviewer"]]
 
 
-def _new_doc(font: str | None):
-    doc = Document()
-    style = doc.styles["Normal"]
-    style.font.name, style.font.size = font or "Times New Roman", Pt(12)
-    return doc
+def _new_doc():
+    return Document()
 
 
-def response_letter(text: str, title: str, journal: str, font: str | None = None) -> tuple[bytes, int]:
-    doc = _new_doc(font)
+def _finish(doc) -> bytes:
+    """House style, and none of the library's own metadata (it names itself as author)."""
+    house_style(doc)
+    blind._drop_identifying_parts(doc)
+    return save(doc)
+
+
+def response_letter(text: str, title: str, journal: str) -> tuple[bytes, int]:
+    doc = _new_doc()
     doc.add_heading("Response to reviewers", 1)
     doc.add_paragraph(f"Manuscript: {title or '[title]'}")
     doc.add_paragraph(f"Journal: {journal}")
@@ -304,11 +308,11 @@ def response_letter(text: str, title: str, journal: str, font: str | None = None
             else:
                 unanswered += 1
                 doc.add_paragraph("[Your response]")
-    return save(doc), unanswered
+    return _finish(doc), unanswered
 
 
-def cover_letter(title: str, journal: str, revision: bool, font: str | None = None) -> bytes:
-    doc = _new_doc(font)
+def cover_letter(title: str, journal: str, revision: bool) -> bytes:
+    doc = _new_doc()
     kind = "revised manuscript" if revision else "manuscript"
     for line in ("[Date]", f"Dear Editor of {journal},",
                  f"Please consider our {kind}, “{title or '[title]'}”, for publication in {journal}.",
@@ -317,7 +321,7 @@ def cover_letter(title: str, journal: str, revision: bool, font: str | None = No
                  "This work is not under consideration elsewhere, and all authors have approved this submission.",
                  "Sincerely,", "[Corresponding author name, affiliation and email]"):
         doc.add_paragraph(line)
-    return save(doc)
+    return _finish(doc)
 
 
 # ---------------------------------------------------------------- the package
@@ -333,10 +337,10 @@ def _title_page(data: bytes, blocks: list[Block], layout: dict, summary: list[st
         if taking and b.part != "title_page":
             statements.append(i)
     doc = _subset(data, set(front) | set(statements))
-    apply_layout(doc, _layout_only(layout))
     doc.add_paragraph("")
     for line in summary:
         doc.add_paragraph(line)
+    apply_layout(doc, _layout_only(layout))
     return save(doc)
 
 
@@ -381,7 +385,6 @@ def build(data: bytes, profile: dict, extra_layout: dict | None, journal: str, r
     ms = analyze(doc)
     blocks = _blocks(doc)
     layout = {**(extra_layout or {}), **profile["layout"]}
-    font = layout.get("font_name")
     files: list[tuple[str, bytes, str]] = []
     notes: list[str] = []
 
@@ -410,18 +413,19 @@ def build(data: bytes, profile: dict, extra_layout: dict | None, journal: str, r
         if keep:
             part = _subset(data, keep)
             apply_layout(part, _layout_only(layout))
+            blind._drop_identifying_parts(part)
             files.append((name, save(part), f"{sum(t['supplementary'] == supplementary for t in tables)} table(s) with captions and notes"))
     legends = _legends(blocks)
     if legends:
         part = _subset(data, set(legends))
         apply_layout(part, _layout_only(layout))
-        for paragraph in part.paragraphs:
-            paragraph.paragraph_format.space_after = Pt(12)
+        blind._drop_identifying_parts(part)
         files.append(("Figure legends.docx", save(part), f"{len(legends)} legend(s)"))
     supplement = {i for i, b in enumerate(blocks) if b.part == "supplement"}
     if supplement:
         part = _subset(data, supplement)
         apply_layout(part, _layout_only(layout))
+        blind._drop_identifying_parts(part)
         files.append(("Supplementary material.docx", save(part), "Everything under your supplementary heading"))
 
     for name, blob in _figures(doc, blocks, notes):
@@ -433,16 +437,16 @@ def build(data: bytes, profile: dict, extra_layout: dict | None, journal: str, r
         notes.append("This file has text boxes. Labels typed over a picture in Word are not part of the JPEG, so check each figure.")
 
     if review_text.strip():
-        letter, unanswered = response_letter(review_text, ms.title, journal, font)
+        letter, unanswered = response_letter(review_text, ms.title, journal)
         files.append(("Response to reviewers.docx", letter, "Each comment with space for your response"))
         if unanswered:
             notes.append(f"{unanswered} reviewer comment(s) still need your response.")
         notes.append("Check that comments were split correctly. Journals may also ask for a copy with your changes tracked, which you make in Word.")
-    files.append(("Cover letter (to complete).docx", cover_letter(ms.title, journal, bool(review_text.strip()), font),
+    files.append(("Cover letter (to complete).docx", cover_letter(ms.title, journal, bool(review_text.strip())),
                   "A short template. Fill in the bracketed parts"))
 
     listing = [(name, about) for name, _, about in files]
-    checklist = _new_doc(font)
+    checklist = _new_doc()
     checklist.add_heading("Before you submit", 1)
     checklist.add_paragraph(f"Journal: {journal}. Open every file and compare it with the journal’s instructions.")
     checklist.add_heading("Files", 2)
@@ -461,6 +465,6 @@ def build(data: bytes, profile: dict, extra_layout: dict | None, journal: str, r
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, blob, _ in files:
             archive.writestr(name, blob)
-        archive.writestr("Checklist.docx", save(checklist))
+        archive.writestr("Checklist.docx", _finish(checklist))
     listing.append(("Checklist.docx", "What is in the package and what to check"))
     return buffer.getvalue(), {"files": listing, "notes": notes, "removed": removed, "report": report}

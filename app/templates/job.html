@@ -83,7 +83,7 @@
   {% if user %}
   <form method="post" action="/jobs/{{ job.id }}/format" data-busy="Formatting…">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <label class="check"><input type="checkbox" name="extras" value="1" checked> Also apply reviewer-friendly layout where the journal says nothing (double spacing, line numbers, page numbers, 1-inch margins)</label>
+    <label class="check"><input type="checkbox" name="extras" value="1" checked> Also apply reviewer-friendly layout where the journal says nothing (line numbers, page numbers, 1-inch margins)</label>
     {% if can_restyle %}<label class="check"><input type="checkbox" name="restyle" value="1"> Restyle my reference list (sends the references, not the rest of your paper, to our AI provider)</label>{% endif %}
     <button class="btn" {% if not remaining %}disabled{% endif %}>Create formatted copy</button>
     <p class="hint">{{ remaining }} formatted download{{ '' if remaining == 1 else 's' }} left in this 30-day period.{% if not remaining %} <a href="/pricing">See plans</a>.{% endif %}</p>

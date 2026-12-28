@@ -4,9 +4,9 @@ from __future__ import annotations
 import io
 
 from docx.enum.style import WD_STYLE_TYPE
-from docx.oxml import OxmlElement
+from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import qn
-from docx.shared import Inches, Mm, Pt
+from docx.shared import Inches, Mm, Pt, RGBColor
 
 from .analyze import analyze
 from .docx_io import load
@@ -37,39 +37,82 @@ def _normal(doc):
         return doc.styles.add_style("Normal", WD_STYLE_TYPE.PARAGRAPH)
 
 
-def _apply_fonts(doc, paragraphs, font, size) -> None:
+# every Word file we hand back looks like this, whatever the source used
+FONT, SIZE_PT, LINE_SPACING = "Times New Roman", 11, 2
+
+
+def _plain_run(rpr) -> None:
+    _set_font(rpr, FONT)
+    rpr.sz_val = Pt(SIZE_PT)
+    complex_size = rpr.find(qn("w:szCs"))
+    if complex_size is not None:
+        complex_size.set(qn("w:val"), str(SIZE_PT * 2))
+    colour = rpr.get_or_add_color()
+    colour.val = RGBColor(0, 0, 0)
+    for attr in ("w:themeColor", "w:themeTint", "w:themeShade"):
+        colour.attrib.pop(qn(attr), None)
+    # theme decoration such as letter-spaced or small-capital titles
+    for tag in ("w:spacing", "w:kern", "w:smallCaps", "w:shd"):
+        for node in rpr.findall(qn(tag)):
+            rpr.remove(node)
+
+
+def _plain_spacing(ppr, lines: float) -> None:
+    node = ppr.get_or_add_spacing()
+    for attr in list(node.attrib):
+        del node.attrib[attr]
+    node.set(qn("w:before"), "0")
+    node.set(qn("w:after"), "0")
+    node.set(qn("w:line"), str(int(240 * lines)))
+    node.set(qn("w:lineRule"), "auto")
+
+
+def _other_parts(doc):
+    """Headers, footers, footnotes and endnotes as editable XML, with a way to store changes."""
+    for section in doc.sections:
+        for part in (section.header, section.footer, section.first_page_header, section.first_page_footer,
+                     section.even_page_header, section.even_page_footer):
+            if not part.is_linked_to_previous:
+                yield part._element, None
+    for rel in doc.part.rels.values():
+        if not rel.is_external and rel.reltype.endswith(("/footnotes", "/endnotes")):
+            part = rel.target_part
+            element = getattr(part, "_element", None)
+            yield (element, None) if element is not None else (parse_xml(part.blob), part)
+
+
+def house_style(doc) -> None:
+    """Times New Roman 11 pt, black, double spaced, with no theme colours, borders or shading."""
+    styles = doc.styles.element
+    _normal(doc)
     for style in doc.styles:
-        if style.type != WD_STYLE_TYPE.PARAGRAPH and style.type != WD_STYLE_TYPE.CHARACTER:
-            continue
-        rpr = style.element.rPr
-        if font and (rpr is not None and rpr.rFonts is not None or style.name == "Normal"):
-            _set_font(style.element.get_or_add_rPr(), font)
-    if size:
-        _normal(doc).font.size = Pt(size)
-    if font:
-        for run in doc.element.body.iter(qn("w:r")):
-            _set_font(run.get_or_add_rPr(), font)
-    if size:
-        for para in paragraphs:
-            if para.in_table or para.is_heading or "Title" in para.names:
-                continue
-            for run in para.element.iter(qn("w:r")):
-                rpr = run.get_or_add_rPr()
-                rpr.sz_val = Pt(size)
+        if style.type in (WD_STYLE_TYPE.PARAGRAPH, WD_STYLE_TYPE.CHARACTER):
+            _plain_run(style.element.get_or_add_rPr())
+        if style.type == WD_STYLE_TYPE.PARAGRAPH:
+            _plain_spacing(style.element.get_or_add_pPr(), LINE_SPACING)
+    for rpr in styles.iter(qn("w:rPr")):  # document defaults and table-style conditions
+        for colour in rpr.findall(qn("w:color")):
+            colour.attrib.clear()
+            colour.set(qn("w:val"), "000000")
 
+    def clean(root) -> None:
+        for run in root.iter(qn("w:r")):
+            _plain_run(run.get_or_add_rPr())
+        for paragraph in root.iter(qn("w:p")):
+            ppr = paragraph.get_or_add_pPr()
+            # a line that only holds a picture stays single, or the gap around it doubles
+            picture_only = (not "".join(t.text or "" for t in paragraph.iter(qn("w:t"))).strip()
+                            and next(paragraph.iter(qn("w:drawing"), qn("w:pict")), None) is not None)
+            _plain_spacing(ppr, 1 if picture_only else LINE_SPACING)
 
-def _apply_spacing(doc, paragraphs, spacing) -> None:
-    _normal(doc).paragraph_format.line_spacing = spacing
-    for para in paragraphs:
-        if para.in_table:
-            continue
-        ppr = para.element.get_or_add_pPr()
-        # leave fixed-height paragraphs that only hold an image alone
-        if not para.text.strip():
-            continue
-        node = ppr.get_or_add_spacing()
-        node.set(qn("w:line"), str(int(240 * spacing)))
-        node.set(qn("w:lineRule"), "auto")
+    for root, part in [(doc.element.body, None), *_other_parts(doc)]:
+        clean(root)
+        if part is not None:
+            from lxml import etree
+            part._blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
+    for root in (styles, doc.element.body):
+        for node in list(root.iter(qn("w:pBdr"), qn("w:shd"))):
+            node.getparent().remove(node)
 
 
 def _line_numbers(sectPr, mode: str) -> None:
@@ -120,15 +163,14 @@ def _add_page_numbers(doc) -> bool:
 
 def apply_layout(doc, layout: dict) -> list[str]:
     """Mutate doc in place and return a plain-language list of changes."""
-    changes: list[str] = []
-    paragraphs = analyze(doc).paragraphs
-    size, font = layout.get("font_size_pt"), layout.get("font_name")
-    if font or size:
-        _apply_fonts(doc, paragraphs, font, size)
-        changes.append("Set the font to " + " ".join(x for x in (font, f"{size:g} pt (body text)" if size else "") if x) + ".")
-    if layout.get("line_spacing"):
-        _apply_spacing(doc, paragraphs, layout["line_spacing"])
-        changes.append(f"Set line spacing to {layout['line_spacing']:g}.")
+    changes = ["Set all text to Times New Roman 11 pt, black and double spaced."]
+    asked = [name for name, differs in (
+        (layout.get("font_name"), layout.get("font_name") not in (None, "", FONT)),
+        (f"{layout.get('font_size_pt') or 0:g} pt", layout.get("font_size_pt") not in (None, "", SIZE_PT)),
+        (f"line spacing {layout.get('line_spacing') or 0:g}", layout.get("line_spacing") not in (None, "", LINE_SPACING)),
+    ) if differs]
+    if asked:
+        changes.append(f"Note: this journal asks for {', '.join(asked)}. Change it in Word if the journal insists.")
     for section in doc.sections:
         if layout.get("page_size"):
             width, height = PAGE_SIZES[layout["page_size"]]
@@ -156,6 +198,7 @@ def apply_layout(doc, layout: dict) -> list[str]:
         changes.append("Set the text to a single column.")
     if layout.get("page_numbers"):
         changes.append("Added page numbers." if _add_page_numbers(doc) else "Page numbers were already present.")
+    house_style(doc)
     return changes
 
 

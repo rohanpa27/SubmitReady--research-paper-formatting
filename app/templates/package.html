@@ -14,10 +14,11 @@
 <p class="notice">Open every file before you submit. Splitting a document relies on your headings and captions, and blinding cannot catch self-citations or names inside figures.</p>
 {% else %}
 <p class="lede">From {{ job.filename }} you get a title page, the manuscript, a blinded copy, tables, figure legends, each figure as a JPEG, supplementary files, a cover letter to complete and a checklist.</p>
+<p class="hint">Every Word file is set in Times New Roman 11 pt, black and double spaced.</p>
 <p class="hint">It works best when tables and figures have captions such as “Table 1.” or “Figure 2.”, and the text starts with an Abstract or Introduction heading.</p>
 <form class="card" method="post" enctype="multipart/form-data" data-busy="Building your files…">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label class="check"><input type="checkbox" name="extras" value="1" checked> Also apply double spacing, line numbers, page numbers and 1-inch margins where the journal says nothing</label>
+  <label class="check"><input type="checkbox" name="extras" value="1" checked> Also add line numbers, page numbers and 1-inch margins where the journal says nothing</label>
   <h2>Is this a revision?</h2>
   <p class="hint">Add the reviewers’ comments to get a response letter. Start each reviewer with a line such as “Reviewer 1”, number the comments, and begin any reply you have drafted with “Response:”. We lay out your words and leave space for the rest. Nothing is written for you.</p>
   <label for="review">Reviewer comments (optional)</label><textarea id="review" name="review" rows="8"></textarea>

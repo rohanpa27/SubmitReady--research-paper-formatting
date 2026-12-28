@@ -10,6 +10,7 @@ from docx.oxml.ns import qn
 from . import integrity
 from .analyze import analyze
 from .docx_io import load, paragraph_text
+from .format import house_style
 
 IDENTIFYING_SECTIONS = {"Acknowledgements", "Funding", "Author contributions", "Competing interests"}
 CONTACT = re.compile(r"@[\w-]+\.\w+|orcid\.org|\bORCID\b|correspond(ing|ence)", re.I)
@@ -94,6 +95,7 @@ def anonymize(data: bytes, indexes: set[int]) -> tuple[bytes, dict]:
         else:
             element.getparent().remove(element)
     _drop_identifying_parts(doc)
+    house_style(doc)
     # links (for example mailto:) live outside the text and would survive removal
     used = {v for node in doc.element.body.iter() for k, v in node.attrib.items() if k.startswith(REL_NS)}
     for key, rel in list(doc.part.rels.items()):

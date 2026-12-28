@@ -48,7 +48,8 @@ def test_layout_is_applied_and_content_is_identical(sample):
     assert section._sectPr.find(qn("w:lnNumType")) is not None
     assert after.styles["Normal"].font.name == "Times New Roman"
     body = next(p for p in after.paragraphs if p.text.startswith("Prior work"))
-    assert body.runs[0].font.size.pt == 12 and body.paragraph_format.line_spacing == 2.0
+    assert body.runs[0].font.size.pt == 11 and body.paragraph_format.line_spacing == 2.0
+    assert any("asks for 12 pt" in c for c in report["changes"])
     symbol = next(r for p in after.paragraphs for r in p.runs if r.text == "symbol-font text")
     assert symbol.font.name == "Symbol"
     assert any(f.get(qn("w:instr")) == "PAGE" for f in section.footer._element.iter(qn("w:fldSimple")))
