@@ -103,7 +103,8 @@ def citation_checks(ms: Manuscript) -> list[dict]:
         if late:
             items.append(_item("Citation order", f"Numbered styles cite in order of first appearance. Reference {late} first appears after a higher number."))
         if not items:
-            items.append(_item("Citations and references", f"All {total} references are cited and in order.", "pass"))
+            said = "Your one reference is cited." if total == 1 else f"All {total} references are cited and in order."
+            items.append(_item("Citations and references", said, "pass"))
         return items
 
     body = re.sub(r"['’]s\b", "", "\n".join(p.text for p in text))
