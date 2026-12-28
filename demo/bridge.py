@@ -29,7 +29,7 @@ if IN_BROWSER:
         sys.modules.setdefault(name, types.ModuleType(name))
 
 from app import db, main, security  # noqa: E402
-from app.engine import fetch, retractions  # noqa: E402
+from app.engine import dois, fetch, retractions  # noqa: E402
 
 cookies: dict[str, str] = {}
 
@@ -57,10 +57,25 @@ def _browser_records(dois):
     return records
 
 
+def _browser_search(entry):
+    from urllib.parse import quote
+
+    from js import XMLHttpRequest
+    request = XMLHttpRequest.new()
+    request.open("GET", f"{retractions.API}?rows=3&select=DOI,title,issued&query.bibliographic={quote(entry[:500])}", False)
+    try:
+        request.send()
+        items = json.loads(request.responseText)["message"]["items"]
+    except Exception as exc:
+        raise retractions.LookupFailed("Crossref could not be reached from your browser.") from exc
+    return next((i for i in items if dois.matches(entry, i)), None)
+
+
 def start():
     if IN_BROWSER:
         main.fetch_text = _no_fetch
         retractions.fetch_records = _browser_records
+        dois.search_crossref = _browser_search
     db.init()
 
 

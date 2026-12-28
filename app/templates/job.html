@@ -34,8 +34,10 @@
   <a class="btn ghost" href="/jobs/{{ job.id }}/compare">Where else does it fit?</a>
   {% if pro %}
   <form method="post" action="/jobs/{{ job.id }}/retractions" data-busy="Asking Crossref…"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost">Check for retracted references</button></form>
+  <form method="post" action="/jobs/{{ job.id }}/dois" data-busy="Searching Crossref…"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost" title="Sends the reference entries that have no DOI to Crossref">Find missing DOIs</button></form>
   <a class="btn ghost" href="/jobs/{{ job.id }}/anonymize">Anonymize for review</a>
   {% else %}
+  <a class="btn ghost" href="/pricing">Missing DOIs <span class="badge">Pro</span></a>
   <a class="btn ghost" href="/pricing">Retraction check <span class="badge">Pro</span></a>
   <a class="btn ghost" href="/pricing">Anonymized copy <span class="badge">Pro</span></a>
   {% endif %}
@@ -47,6 +49,17 @@
   {% if r.flagged %}<ul>{% for f in r.flagged %}<li><strong>Reference {{ f.number }}: {{ f.kind }}.</strong> <a href="https://doi.org/{{ f.doi }}" target="_blank" rel="noopener">{{ f.doi }}</a></li>{% endfor %}</ul>
   {% else %}<p>No retraction or concern notice found for the {{ r.checked }} references we could look up.</p>{% endif %}
   <p class="hint">{{ r.checked }} looked up in Crossref. {{ r.without_doi }} without a DOI were not checked.{% if r.unknown %} Not found in Crossref: reference{{ 's' if r.unknown|length > 1 else '' }} {{ r.unknown|join(', ') }}.{% endif %}</p>
+</div>
+{% endif %}
+{% set d = report.dois %}
+{% if d %}
+<div class="card" id="dois">
+  <h2>Missing DOIs</h2>
+  {% if d.found %}<p>Check each one, then copy it into your reference list. Your file has not been changed.</p>
+  <table class="refs"><tr><th>Your reference</th><th>Suggested DOI</th></tr>
+  {% for f in d.found %}<tr><td>{{ f.number }}. {{ f.entry }}</td><td><a href="https://doi.org/{{ f.doi }}" target="_blank" rel="noopener">{{ f.doi }}</a></td></tr>{% endfor %}</table>
+  {% else %}<p>No confident match found. We only suggest a DOI when the title and year both agree with your entry.</p>{% endif %}
+  <p class="hint">{{ d.searched }} entr{{ 'y' if d.searched == 1 else 'ies' }} searched in Crossref.{% if d.skipped %} {{ d.skipped }} more were not searched in this run.{% endif %}</p>
 </div>
 {% endif %}
 {% if report.references %}

@@ -17,7 +17,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
 
 from . import billing, config, db, jobs, mail, security
-from .engine import anonymize, pipeline, retractions
+from .engine import anonymize, dois, pipeline, retractions
 from .engine.analyze import analyze
 from .engine.docx_io import BadDocument, load
 from .engine.extract import extract_profile
@@ -469,6 +469,22 @@ def job_retractions(request: Request, job_id: str, csrf: str = Form("")):
     job["report"]["retractions"] = result
     db.run("UPDATE jobs SET report=? WHERE id=?", json.dumps(job["report"]), job_id)
     return redirect(f"/jobs/{job_id}#retractions")
+
+
+@app.post("/jobs/{job_id}/dois")
+def job_dois(request: Request, job_id: str, csrf: str = Form("")):
+    check_csrf(request, csrf)
+    user = require_pro(request)
+    job = load_job(request, job_id)
+    limit(request, "dois", 10, 3600, f"u{user['id']}")
+    try:
+        result = dois.suggest(analyze(load(original(job_id))))
+    except retractions.LookupFailed as exc:
+        raise Flash(str(exc), 502)
+    import json
+    job["report"]["dois"] = result
+    db.run("UPDATE jobs SET report=? WHERE id=?", json.dumps(job["report"]), job_id)
+    return redirect(f"/jobs/{job_id}#dois")
 
 
 @app.get("/jobs/{job_id}/anonymize", response_class=HTMLResponse)

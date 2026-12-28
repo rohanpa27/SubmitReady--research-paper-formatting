@@ -4,7 +4,7 @@ import pytest
 from docx import Document
 
 from app import config, db
-from app.engine import anonymize, health, pipeline, retractions
+from app.engine import anonymize, dois, health, pipeline, retractions
 from app.engine.analyze import analyze
 from app.engine.docx_io import load
 from tests.test_web import signup, token, upload
@@ -167,3 +167,13 @@ def test_no_false_alarms_for_panels_and_supplements():
 def test_no_false_alarms_in_author_year_text(sentence, refs):
     found = titles(paper([sentence], refs))
     assert set(found) <= {"Citations and references"}, found
+
+
+def test_doi_suggestions_require_title_and_year_to_agree():
+    entry = "Smith J. A very long study of sleep in students. Journal. 2019;4:1-9."
+    item = {"DOI": "10.1000/x", "title": ["A very long study of <i>sleep</i> in students."], "issued": {"date-parts": [[2019]]}}
+    assert dois.matches(entry, item)
+    assert not dois.matches(entry, {**item, "issued": {"date-parts": [[2018]]}})
+    assert not dois.matches(entry, {**item, "title": ["A very long study of sleep in teachers"]})
+    assert not dois.matches(entry, {**item, "title": ["Sleep"]})
+    assert not dois.matches(entry, {"DOI": "10.1000/x"})

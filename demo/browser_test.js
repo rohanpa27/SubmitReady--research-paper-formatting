@@ -36,6 +36,7 @@ const { chromium } = require("playwright");
     if (!download.suggestedFilename().endsWith(".docx")) throw new Error("bad name " + download.suggestedFilename());
   });
   await step("pro: retraction check reaches Crossref", async () => { await page.click('button:has-text("Check for retracted references")'); await see("Retraction check"); await see("looked up in Crossref"); });
+  await step("pro: missing DOIs", async () => { await page.click('button:has-text("Find missing DOIs")'); await see("searched in Crossref"); });
   await step("pro: anonymize", async () => { await page.click("text=Anonymize for review"); await page.click('button:has-text("Create anonymized copy")'); await see("Your copy is ready"); });
   await step("journal library and search", async () => { await page.click('nav >> text=Journals'); await page.fill('input[name=q]', "plos"); await page.click('button:has-text("Search")'); await page.click("text=PLOS ONE"); await see("formatting requirements"); });
   await step("add a journal from pasted text", async () => {
