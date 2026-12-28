@@ -24,7 +24,7 @@ if IN_BROWSER:
 
     anyio.to_thread.run_sync = _inline
     if not hasattr(hashlib, "scrypt"):  # demo accounts only, never production
-        hashlib.scrypt = lambda password, *, salt, n, r, p, dklen=64: hashlib.pbkdf2_hmac("sha256", password, salt, 1000, dklen)
+        hashlib.scrypt = lambda password, *, salt, n, r, p, dklen=64: hashlib.sha512(salt + password).digest()[:dklen]
     for name in ("stripe", "anthropic"):  # paid services are switched off in the demo
         sys.modules.setdefault(name, types.ModuleType(name))
 

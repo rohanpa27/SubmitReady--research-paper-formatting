@@ -5,10 +5,13 @@ const { chromium } = require("playwright");
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
   page.on("pageerror", (e) => { errors.push(e.message); console.log("PAGEERROR", e.message.slice(0, 600)); });
-  page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") console.log("CONSOLE", m.text().slice(0, 600)); });
+  page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning" || /Traceback|Error/.test(m.text())) console.log("CONSOLE", m.text().slice(0, 600)); });
   page.on("requestfailed", (r) => console.log("REQUESTFAILED", r.url(), r.failure() && r.failure().errorText));
-  page.setDefaultTimeout(60000);
-  const step = async (name, fn) => { try { await fn(); console.log("PASS", name); } catch (e) { console.log("FAIL", name, e.message.split("\n")[0]); errors.push(name); } };
+  page.setDefaultTimeout(30000);
+  const step = async (name, fn) => { try { await fn(); console.log("PASS", name); } catch (e) {
+    console.log("FAIL", name, e.message.split("\n")[0]); errors.push(name);
+    console.log("  SCREEN", (await page.innerText("#view").catch(() => "")).replace(/\s+/g, " ").slice(0, 700));
+  } };
   const see = (text) => page.waitForSelector(`text=${text}`);
   await page.goto(base);
   await step("starts", async () => {
