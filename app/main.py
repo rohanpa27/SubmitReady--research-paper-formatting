@@ -770,6 +770,10 @@ def billing_checkout(request: Request, csrf: str = Form(""), period: str = Form(
         raise Flash("Paid plans are not open yet.")
     if user["plan"] == "pro":
         return redirect("/account")
+    # if they paid and the webhook has not arrived yet, do not sell them a second subscription
+    if user["stripe_customer"] and stripe_page(lambda u: billing.subscription_status(u["stripe_customer"]), user) == "pro":
+        db.run("UPDATE users SET plan='pro' WHERE id=?", user["id"])
+        return redirect("/account")
     return redirect(stripe_page(lambda u: billing.checkout_url(u, period == "annual"), user))
 
 

@@ -3,6 +3,7 @@ import hmac
 import json
 import time
 
+import pytest
 from app import billing, config, db
 
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -228,3 +229,14 @@ def test_deleting_and_re_registering_does_not_reset_the_limit(client, sample):
     signup(client)
     assert db.usage_since(db.one("SELECT id FROM users")[0]) == 1
     assert db.one("SELECT COUNT(*) FROM former")[0] == 0
+
+
+def test_no_second_subscription_while_a_webhook_is_late(client, monkeypatch):
+    for name in ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_ID"):
+        monkeypatch.setattr(config, name, "x")
+    monkeypatch.setattr(billing, "subscription_status", lambda customer: "pro")
+    monkeypatch.setattr(billing, "checkout_url", lambda *a: pytest.fail("charged twice"))
+    signup(client)
+    db.run("UPDATE users SET stripe_customer='cus_1'")
+    client.post("/billing/checkout", data={"csrf": token(client)}, follow_redirects=False)
+    assert db.one("SELECT plan FROM users")[0] == "pro"
