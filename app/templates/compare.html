@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Where else does it fit?</h1>
+<p class="lede">{{ job.filename }} against each journal’s length and section rules. This says nothing about scope or acceptance.</p>
+<p class="notice">A journal with few recorded rules can look like an easy fit. Unverified profiles may be wrong.</p>
+<table><tr><th>Journal</th><th>Rules met</th><th>To fix</th></tr>
+{% for r in rows %}<tr><td><a href="/journals/{{ r.slug }}">{{ r.name }}</a><br><span class="badge {{ r.status }}">{{ r.status }}</span></td><td>{{ r.met }} of {{ r.total }}</td>
+<td>{% for f in r.fixes %}<div>{{ f }}</div>{% else %}Nothing found{% endfor %}</td></tr>{% endfor %}
+</table>
+<p><a href="/jobs/{{ job.id }}">← Back to the report</a></p>
+{% endblock %}

@@ -1,7 +1,7 @@
 """Upload → check → (optionally) a formatted copy with an integrity proof."""
 from __future__ import annotations
 
-from . import checks, integrity, references
+from . import checks, health, integrity, references
 from .analyze import analyze
 from .docx_io import load
 from .format import apply_layout, save
@@ -22,7 +22,7 @@ def summarize(ms) -> dict:
 def check(data: bytes, profile: dict) -> dict:
     doc = load(data)
     ms = analyze(doc)
-    return {"items": checks.run_checks(doc, ms, profile), "summary": summarize(ms)}
+    return {"items": checks.run_checks(doc, ms, profile) + health.run_health(ms), "summary": summarize(ms)}
 
 
 def format_document(data: bytes, profile: dict, extra_layout: dict | None = None,
@@ -56,10 +56,27 @@ def format_document(data: bytes, profile: dict, extra_layout: dict | None = None
     if restyled:
         changes.append(f"Restyled {restyled} of {len(reference_report)} references. Please review each one below.")
     report = {
-        "items": checks.run_checks(result, result_ms, profile),
+        "items": checks.run_checks(result, result_ms, profile) + health.run_health(result_ms),
         "summary": summarize(result_ms),
         "changes": changes,
         "references": reference_report,
         "fingerprint": integrity.digest(after),
     }
     return output, report
+
+
+def compare(data: bytes, journals: list[dict]) -> list[dict]:
+    """How close one manuscript is to each journal's measurable rules."""
+    doc = load(data)
+    ms = analyze(doc)
+    rows = []
+    for journal in journals:
+        profile = journal["profile"]
+        if not (profile["limits"] or profile["required_sections"]):
+            continue
+        items = [i for i in checks.run_checks(doc, ms, profile)
+                 if i["title"] not in ("Tracked changes", "Comments", "Citation manager", "Reference style")]
+        rows.append({"slug": journal["slug"], "name": journal["name"], "status": journal["status"],
+                     "met": sum(i["status"] == "pass" for i in items), "total": len(items),
+                     "fixes": [f"{i['title']}: {i['detail']}" for i in items if i["status"] == "fix"]})
+    return sorted(rows, key=lambda r: (len(r["fixes"]), -r["met"], r["name"].lower()))

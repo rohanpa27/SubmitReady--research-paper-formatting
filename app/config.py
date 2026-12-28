@@ -28,8 +28,9 @@ SMTP_PASSWORD = env("SMTP_PASSWORD")
 SMTP_FROM = env("SMTP_FROM")
 
 FREE_LIMIT = int(env("FREE_LIMIT", "3"))
-PRO_LIMIT = int(env("PRO_LIMIT", "30"))
-PRO_PRICE_LABEL = env("PRO_PRICE_LABEL", "$12")
+PRO_LIMIT = int(env("PRO_LIMIT", "100"))
+RESTYLE_LIMIT = int(env("RESTYLE_LIMIT", "10"))  # the only per-use AI cost a subscriber can run up
+PRO_PRICE_LABEL = env("PRO_PRICE_LABEL", "$10")
 PERIOD_DAYS = 30
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 FILE_TTL_SECONDS = 60 * 60

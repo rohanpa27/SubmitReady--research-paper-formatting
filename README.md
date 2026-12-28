@@ -20,13 +20,21 @@ Word file back, without any change to the wording.
 - Journal library: add from a web address or pasted text; every extracted rule needs a quote
   found in the source. Public-page profiles are shared; pasted ones stay private.
 - Accounts, free quota, Stripe subscription, admin page, one-hour file deletion.
+- Manuscript health check (free): uncited or missing references, citation order, duplicates,
+  figure and table call-outs, abbreviations.
+- "Where else does it fit?" (free): one paper against every journal in the library.
+- Author statement builder (free, runs in the browser).
+- Retracted-reference check against Crossref (Pro, no key or fee; sends DOIs only).
+- Anonymized copy for double-blind review (Pro).
 - Optional reference restyling (Pro, needs an AI key).
+- Daily database snapshot, seven kept, on the same disk.
 
 ## What does not (yet)
 
 - **The seeded journal rules are unverified.** They come from search summaries because journal
   sites were unreachable while building. See `docs/LAUNCH.md`, step 1.
-- The Claude and Stripe integrations are tested against local stand-ins, never the live services.
+- The Claude, Stripe and Crossref integrations are tested against local stand-ins, never the live services.
+- Health checks are pattern matching and will sometimes miss or over-report.
 - Word only: no LaTeX or PDF. No in-text citation conversion, heading restyling or title-page rework.
 - No email verification, so free limits can be dodged with new accounts.
 - Privacy policy and terms are drafts.

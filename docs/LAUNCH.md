@@ -13,7 +13,8 @@ Delete or keep "unverified" anything you cannot confirm. Aim for 20–30 verifie
 in one field rather than a few in many.
 
 ## 2. Test with real papers — you
-Run 5–10 real manuscripts (yours or colleagues', with permission) and open each result in
+Also run a retraction check on a reference list containing a known retracted DOI, to confirm the
+live Crossref reply matches what the app expects. Run 5–10 real manuscripts (yours or colleagues', with permission) and open each result in
 **Microsoft Word**. Include Zotero/EndNote citations, equations, landscape tables and
 tracked changes.
 
@@ -27,13 +28,14 @@ domain availability was **not** checked. Check `submitready.com`, `.app`, `.io` 
   Check current pricing; a persistent disk needs a paid instance.
 - Add your domain in Render, set the DNS records it shows, set `BASE_URL`.
 - Sign up on the live site, then run `make_admin` in the Render shell.
-- Back up `/data/app.db` regularly.
+- The app snapshots the database daily into `/data/backups` on the same disk; also turn on your
+  host's disk snapshots.
 
 ## 5. Accounts to create — you
 | Service | For | Notes |
 |---|---|---|
 | Anthropic API | reading guidelines | set a monthly spend limit |
-| Stripe | subscriptions | create a $12/month price; webhook `/stripe/webhook` with `checkout.session.completed` and `customer.subscription.*`; enable the customer portal; test in test mode first |
+| Stripe | subscriptions | create a $10/month price; webhook `/stripe/webhook` with `checkout.session.completed` and `customer.subscription.*`; enable the customer portal; test in test mode first |
 | Email (SMTP) | password reset, support | |
 
 ## 6. Legal — you
@@ -44,9 +46,10 @@ any claim on the project.
 ## Costs (estimates from list prices; measure after launch)
 - Reading a new journal: about $0.10–0.25, once, then shared.
 - Checking and formatting: server time only.
-- Reference restyling: about $0.25 for a 100-entry list. This is why Pro is capped at 30.
+- Reference restyling: about $0.25 for a 100-entry list, so at most about $2.50 per subscriber a
+  month with the cap of 10. Every other Pro feature costs only server time.
+- On a $10 charge Stripe takes about $0.60 (card fee plus billing); check current rates.
 - Hosting about $7–10 a month, domain about $10–40 a year, Stripe fees per charge.
 
 ## Next product steps
-Email verification · LaTeX support · title page and anonymised version for double-blind
-review · heading styles · cover-letter checklist · "other people who targeted this journal" data.
+See `USE_CASES.md`.

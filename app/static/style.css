@@ -79,3 +79,5 @@ details{margin-top:24px}summary{cursor:pointer;color:var(--soft)}
 @media(prefers-reduced-motion:no-preference){.btn,.drop{transition:background .15s,border-color .15s}}
 .card>h2:first-child,.card>h1:first-child{margin-top:0}
 @media(max-width:520px){th,td{padding:8px 6px;font-size:.82rem}}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}.actions form{display:flex}.actions .btn{margin:0}
+.output{white-space:pre-wrap;font:inherit;margin:0}

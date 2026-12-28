@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Anonymized copy</h1>
+{% if result %}
+<div class="card ready"><h2>Your copy is ready</h2>
+<p>Removed {{ result.removed }} paragraph{{ '' if result.removed == 1 else 's' }}, file properties and comments. Everything else matches your original.</p>
+<a class="btn" href="/jobs/{{ job.id }}/anonymized">Download .docx</a></div>
+{% if result.warnings %}<h2>Please check these</h2><ul>{% for w in result.warnings %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
+<p class="notice">Read the copy before sending it. We cannot detect self-citations, names inside figures, or institutions described in your methods.</p>
+{% else %}
+<p class="lede">Untick anything you want to keep. Only ticked paragraphs are removed.</p>
+<form class="card" method="post" data-busy="Creating…">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% for c in candidates %}<label class="check"><input type="checkbox" name="remove" value="{{ c.index }}" checked><span><span class="hint">{{ c.why }}</span><br>{{ c.text }}</span></label>
+{% else %}<p>We found no obvious author details in the text. The copy will still have file properties and comments removed.</p>{% endfor %}
+<button class="btn">Create anonymized copy</button></form>
+{% endif %}
+<p><a href="/jobs/{{ job.id }}">← Back to the report</a></p>
+{% endblock %}

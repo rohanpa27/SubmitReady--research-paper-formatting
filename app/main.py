@@ -17,8 +17,9 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
 
 from . import billing, config, db, jobs, mail, security
-from .engine import pipeline
-from .engine.docx_io import BadDocument
+from .engine import anonymize, pipeline, retractions
+from .engine.analyze import analyze
+from .engine.docx_io import BadDocument, load
 from .engine.extract import extract_profile
 from .engine.fetch import FetchError, fetch_text
 from .engine.llm import LLMError
@@ -36,6 +37,7 @@ def _janitor() -> None:
     while True:
         try:
             jobs.purge_expired()
+            db.backup()
         except Exception:
             log.exception("cleanup failed")
         time.sleep(300)
@@ -69,7 +71,7 @@ def client_ip(request: Request) -> str:
 
 
 def render(request: Request, name: str, status: int = 200, **context) -> HTMLResponse:
-    context.update(user=request.state.user, csrf=request.state.csrf, site=config.SITE_NAME, config=config)
+    context.update(pro=is_pro(request.state.user), user=request.state.user, csrf=request.state.csrf, site=config.SITE_NAME, config=config)
     return templates.TemplateResponse(request, name, context, status_code=status)
 
 
@@ -148,8 +150,12 @@ def uid(request: Request) -> int | None:
     return request.state.user["id"] if request.state.user else None
 
 
+def is_pro(user) -> bool:
+    return bool(user) and (user["plan"] == "pro" or bool(user["is_admin"]))
+
+
 def quota(user) -> tuple[int, int]:
-    maximum = config.PRO_LIMIT if user["plan"] == "pro" else config.FREE_LIMIT
+    maximum = config.PRO_LIMIT if is_pro(user) else config.FREE_LIMIT
     return db.usage_since(user["id"]), maximum
 
 
@@ -197,7 +203,7 @@ def robots():
 
 @app.get("/sitemap.xml")
 def sitemap():
-    paths = ["/", "/journals", "/pricing", "/how-it-works"]
+    paths = ["/", "/journals", "/pricing", "/how-it-works", "/statements"]
     paths += [f"/journals/{j['slug']}" for j in db.list_journals() if j["status"] != "community"]
     urls = "".join(f"<url><loc>{config.BASE_URL}{p}</loc></url>" for p in paths)
     return Response(f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>',
@@ -365,7 +371,8 @@ def job_page(request: Request, job_id: str):
     used, maximum = quota(request.state.user) if request.state.user else (0, config.FREE_LIMIT)
     items = sorted(job["report"]["items"], key=lambda i: {"fix": 0, "review": 1, "pass": 2}[i["status"]])
     can_restyle = (journal["profile"]["reference_style"] in STYLES and config.ai_enabled()
-                   and request.state.user is not None and request.state.user["plan"] == "pro")
+                   and is_pro(request.state.user)
+                   and db.usage_since(request.state.user["id"], "restyle") < config.RESTYLE_LIMIT)
     return render(request, "job.html", job=job, journal=journal, report=job["report"], items=items,
                   counts={s: sum(i["status"] == s for i in items) for s in ("fix", "review", "pass")},
                   remaining=max(0, maximum - used), can_restyle=can_restyle)
@@ -386,22 +393,100 @@ def job_format(request: Request, job_id: str, csrf: str = Form(""), extras: str 
         if credit is None:
             raise Flash(f"You’ve used all {maximum} formatted downloads for the last {config.PERIOD_DAYS} days. "
                         "See Pricing for more. Readiness checks stay free.", 402)
+    restyle_credit = None
+    if restyle and is_pro(user) and config.ai_enabled():
+        restyle_credit = db.reserve_credit(user["id"], job_id, config.RESTYLE_LIMIT, "restyle")
     try:
         data = (jobs.folder(job_id) / "original.docx").read_bytes()
         output, report = pipeline.format_document(
             data, journal["profile"], pipeline.COMMON_LAYOUT if extras else None,
-            restyle_references=bool(restyle) and user["plan"] == "pro" and config.ai_enabled())
+            restyle_references=restyle_credit is not None)
     except Exception as exc:
-        if credit:
-            db.run("DELETE FROM usage WHERE id=?", credit)
+        for reserved in (credit, restyle_credit):
+            if reserved:
+                db.run("DELETE FROM usage WHERE id=?", reserved)
         if isinstance(exc, (pipeline.IntegrityError, BadDocument, LLMError)):
             raise Flash(str(exc) + " You were not charged a download.")
         log.exception("format failed")
         raise Flash("We couldn’t format this document. You were not charged a download.", 500)
     import json
+    report = {**{k: v for k, v in job["report"].items() if k == "retractions"}, **report}
     (jobs.folder(job_id) / "formatted.docx").write_bytes(output)
     db.run("UPDATE jobs SET report=?, formatted=1, owner=? WHERE id=?", json.dumps(report), f"u{user['id']}", job_id)
     return redirect(f"/jobs/{job_id}")
+
+
+def require_pro(request: Request):
+    user = require_user(request)
+    if not is_pro(user):
+        raise Flash("This is a Pro feature. See Pricing to upgrade.", 402)
+    return user
+
+
+def original(job_id: str) -> bytes:
+    return (jobs.folder(job_id) / "original.docx").read_bytes()
+
+
+@app.get("/jobs/{job_id}/compare", response_class=HTMLResponse)
+def job_compare(request: Request, job_id: str):
+    job = load_job(request, job_id)
+    limit(request, "compare", 30, 3600)
+    records = [db.get_journal(j["slug"], uid(request)) for j in db.list_journals(uid(request)) if j["status"] != "preset"]
+    rows = pipeline.compare(original(job_id), [r for r in records if r])
+    return render(request, "compare.html", job=job, rows=rows)
+
+
+@app.post("/jobs/{job_id}/retractions")
+def job_retractions(request: Request, job_id: str, csrf: str = Form("")):
+    check_csrf(request, csrf)
+    user = require_pro(request)
+    job = load_job(request, job_id)
+    limit(request, "retractions", 30, 3600, f"u{user['id']}")
+    try:
+        result = retractions.check(analyze(load(original(job_id))))
+    except retractions.LookupFailed as exc:
+        raise Flash(str(exc), 502)
+    import json
+    job["report"]["retractions"] = result
+    db.run("UPDATE jobs SET report=? WHERE id=?", json.dumps(job["report"]), job_id)
+    return redirect(f"/jobs/{job_id}#retractions")
+
+
+@app.get("/jobs/{job_id}/anonymize", response_class=HTMLResponse)
+def anonymize_page(request: Request, job_id: str):
+    require_pro(request)
+    job = load_job(request, job_id)
+    return render(request, "anonymize.html", job=job, candidates=anonymize.candidates(original(job_id)), result=None)
+
+
+@app.post("/jobs/{job_id}/anonymize", response_class=HTMLResponse)
+async def anonymize_run(request: Request, job_id: str):
+    form = await request.form()
+    check_csrf(request, str(form.get("csrf", "")))
+    require_pro(request)
+    job = load_job(request, job_id)
+    chosen = {int(v) for v in form.getlist("remove") if str(v).isdigit()}
+    try:
+        output, result = anonymize.anonymize(original(job_id), chosen)
+    except (anonymize.CannotAnonymize, BadDocument) as exc:
+        raise Flash(str(exc))
+    (jobs.folder(job_id) / "anonymized.docx").write_bytes(output)
+    return render(request, "anonymize.html", job=job, candidates=[], result=result)
+
+
+@app.get("/jobs/{job_id}/anonymized")
+def anonymize_download(request: Request, job_id: str):
+    require_pro(request)
+    load_job(request, job_id)
+    path = jobs.folder(job_id) / "anonymized.docx"
+    if not path.exists():
+        raise HTTPException(404)
+    return FileResponse(path, media_type=DOCX_TYPE, filename="anonymized manuscript.docx")
+
+
+@app.get("/statements", response_class=HTMLResponse)
+def statements(request: Request):
+    return render(request, "statements.html")
 
 
 @app.get("/jobs/{job_id}/download")

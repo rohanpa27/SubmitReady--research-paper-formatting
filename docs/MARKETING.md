@@ -61,3 +61,9 @@ early user; the number to watch is who comes back for a second journal.
 
 ## Do not
 Buy lists, send bulk unsolicited email, post fake reviews, or imply a journal endorses you.
+
+## Hooks for the newer features
+- "Is anything you cite retracted?" (Pro)
+- "Rejected? See where else your paper already fits." (free)
+- "Free CRediT and declaration statement builder" (free, good for search and for librarians)
+- "Make a double-blind copy without hunting through file properties" (Pro)

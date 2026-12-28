@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS users (
   plan TEXT NOT NULL DEFAULT 'free', is_admin INTEGER NOT NULL DEFAULT 0, stripe_customer TEXT, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS resets (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires REAL NOT NULL);
-CREATE TABLE IF NOT EXISTS usage (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, job_id TEXT, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS usage (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, job_id TEXT,
+  kind TEXT NOT NULL DEFAULT 'format', created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS journals (
   slug TEXT PRIMARY KEY, name TEXT NOT NULL, profile TEXT NOT NULL, status TEXT NOT NULL,
   owner_id INTEGER, shared INTEGER NOT NULL, uses INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL);
@@ -96,25 +97,44 @@ def list_journals(user_id: int | None = None, query: str = "") -> list:
                    ORDER BY status='preset' DESC, name COLLATE NOCASE LIMIT 500""", user_id, like)
 
 
-def usage_since(user_id: int) -> int:
-    return one("SELECT COUNT(*) FROM usage WHERE user_id=? AND created>?",
-               user_id, time.time() - config.PERIOD_DAYS * 86400)[0]
+def usage_since(user_id: int, kind: str = "format") -> int:
+    return one("SELECT COUNT(*) FROM usage WHERE user_id=? AND kind=? AND created>?",
+               user_id, kind, time.time() - config.PERIOD_DAYS * 86400)[0]
 
 
-def reserve_credit(user_id: int, job_id: str, limit: int) -> int | None:
+def reserve_credit(user_id: int, job_id: str, limit: int, kind: str = "format") -> int | None:
     """Atomically take one credit; returns its id, or None if the quota is used up."""
     with connect() as con:
         con.execute("BEGIN IMMEDIATE")
-        charged = con.execute("SELECT id FROM usage WHERE job_id=?", (job_id,)).fetchone()
+        charged = con.execute("SELECT id FROM usage WHERE job_id=? AND kind=?", (job_id, kind)).fetchone()
         if charged:
             con.execute("ROLLBACK")
             return 0
-        used = con.execute("SELECT COUNT(*) FROM usage WHERE user_id=? AND created>?",
-                           (user_id, time.time() - config.PERIOD_DAYS * 86400)).fetchone()[0]
+        used = con.execute("SELECT COUNT(*) FROM usage WHERE user_id=? AND kind=? AND created>?",
+                           (user_id, kind, time.time() - config.PERIOD_DAYS * 86400)).fetchone()[0]
         if used >= limit:
             con.execute("ROLLBACK")
             return None
-        row = con.execute("INSERT INTO usage (user_id,job_id,created) VALUES (?,?,?)",
-                          (user_id, job_id, time.time())).lastrowid
+        row = con.execute("INSERT INTO usage (user_id,job_id,kind,created) VALUES (?,?,?,?)",
+                          (user_id, job_id, kind, time.time())).lastrowid
         con.execute("COMMIT")
         return row
+
+
+def backup(keep: int = 7) -> None:
+    """One database snapshot a day, so a bad write is recoverable without anyone on call."""
+    folder = config.DATA_DIR / "backups"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"app-{time.strftime('%Y%m%d', time.gmtime())}.db"
+    if target.exists():
+        return
+    partial = target.with_suffix(".partial")
+    with connect() as con:
+        copy = sqlite3.connect(partial)
+        try:
+            con.backup(copy)
+        finally:
+            copy.close()
+    partial.replace(target)
+    for old in sorted(folder.glob("app-*.db"))[:-keep]:
+        old.unlink()

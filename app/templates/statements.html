@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}CRediT author contribution and declaration statement builder — {{ site }}{% endblock %}
+{% block description %}Free builder for CRediT author contributions, competing interests, funding and data availability statements. Runs in your browser.{% endblock %}
+{% block content %}
+<h1>Author statement builder</h1>
+<p class="lede">Tick what is true, copy the result into your paper. It runs in your browser; nothing you type is sent to us.</p>
+<noscript><p class="notice">This tool needs JavaScript.</p></noscript>
+<form id="statements" class="card">
+  <label for="authors">Authors’ names, one per line</label><textarea id="authors" rows="3"></textarea>
+  <div id="roles"></div>
+  <label for="funding">Funder and grant number (leave empty if none)</label><input id="funding">
+  <label for="coi">Competing interests (leave empty if none)</label><input id="coi">
+  <label for="data">Data availability</label>
+  <select id="data"><option value="">Leave out</option><option value="request">Available from the corresponding author on reasonable request</option><option value="repo">In a public repository</option><option value="paper">All in the paper and its supplementary files</option><option value="none">No new data</option></select>
+  <label for="link">Repository link or DOI</label><input id="link">
+</form>
+<div class="card"><h2>Your statements</h2><pre id="output" class="output" aria-live="polite"></pre><button class="btn" id="copy" type="button">Copy</button></div>
+<script src="/static/statements.js" defer></script>
+{% endblock %}

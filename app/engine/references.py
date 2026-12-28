@@ -174,10 +174,11 @@ def _emphasis_is_replaceable(element, ref: dict) -> bool:
 
 def citation_scheme(ms: Manuscript) -> str | None:
     """How the text cites: "numbered", "author-date", or None if unclear."""
-    body = "\n".join(p.text for p in ms.paragraphs if p not in ms.references)
+    listed = {id(p) for p in ms.references}
+    body = "\n".join(p.text for p in ms.paragraphs if id(p) not in listed)
     numbered = len(re.findall(r"\[\d{1,3}(?:\s*[,–-]\s*\d{1,3})*\]", body))
     for p in ms.paragraphs:
-        if p not in ms.references:
+        if id(p) not in listed:
             numbered += sum(1 for v in p.element.iter(qn("w:vertAlign")) if v.get(qn("w:val")) == "superscript"
                             and re.fullmatch(r"[\d,–-]+", "".join(t.text or "" for t in v.getparent().getparent().findall(qn("w:t")))))
     dated = len(re.findall(r"\([A-Z][^()]{1,80}?,? (?:19|20)\d\d[a-z]?\)|[A-Z][a-z]+(?: et al\.)? \((?:19|20)\d\d[a-z]?\)", body))

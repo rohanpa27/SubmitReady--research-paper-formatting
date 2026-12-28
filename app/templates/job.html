@@ -21,9 +21,34 @@
 </div>
 {% endif %}
 <ul class="checks">
-  {% for i in items %}<li class="{{ i.status }}"><span class="mark" aria-label="{{ i.status }}">{{ {'pass':'✓','fix':'!','review':'?'}[i.status] }}</span><div><strong>{{ i.title }}</strong><p>{{ i.detail }}</p></div></li>{% endfor %}
+  {% for i in items if i.group != 'health' %}<li class="{{ i.status }}"><span class="mark" aria-label="{{ i.status }}">{{ {'pass':'✓','fix':'!','review':'?'}[i.status] }}</span><div><strong>{{ i.title }}</strong><p>{{ i.detail }}</p></div></li>{% endfor %}
   {% if not items %}<li class="review"><span class="mark">?</span><div><strong>Nothing to check</strong><p>This profile has no measurable limits.</p></div></li>{% endif %}
 </ul>
+{% set health = items|selectattr('group', 'defined')|list %}
+{% if health %}
+<h2>Manuscript health</h2>
+<p class="hint">Automatic pattern checks. Use your judgement: they can miss things or flag correct ones.</p>
+<ul class="checks">{% for i in health %}<li class="{{ i.status }}"><span class="mark" aria-label="{{ i.status }}">{{ {'pass':'✓','fix':'!','review':'?'}[i.status] }}</span><div><strong>{{ i.title }}</strong><p>{{ i.detail }}</p></div></li>{% endfor %}</ul>
+{% endif %}
+<div class="actions">
+  <a class="btn ghost" href="/jobs/{{ job.id }}/compare">Where else does it fit?</a>
+  {% if pro %}
+  <form method="post" action="/jobs/{{ job.id }}/retractions" data-busy="Asking Crossref…"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost">Check for retracted references</button></form>
+  <a class="btn ghost" href="/jobs/{{ job.id }}/anonymize">Anonymize for review</a>
+  {% else %}
+  <a class="btn ghost" href="/pricing">Retraction check <span class="badge">Pro</span></a>
+  <a class="btn ghost" href="/pricing">Anonymized copy <span class="badge">Pro</span></a>
+  {% endif %}
+</div>
+{% set r = report.retractions %}
+{% if r %}
+<div class="card" id="retractions">
+  <h2>Retraction check</h2>
+  {% if r.flagged %}<ul>{% for f in r.flagged %}<li><strong>Reference {{ f.number }}: {{ f.kind }}.</strong> <a href="https://doi.org/{{ f.doi }}" target="_blank" rel="noopener">{{ f.doi }}</a></li>{% endfor %}</ul>
+  {% else %}<p>No retraction or concern notice found for the {{ r.checked }} references we could look up.</p>{% endif %}
+  <p class="hint">{{ r.checked }} looked up in Crossref. {{ r.without_doi }} without a DOI were not checked.{% if r.unknown %} Not found in Crossref: reference{{ 's' if r.unknown|length > 1 else '' }} {{ r.unknown|join(', ') }}.{% endif %}</p>
+</div>
+{% endif %}
 {% if report.references %}
 <h2>Restyled references — please review</h2>
 <table class="refs"><tr><th>Your version</th><th>Restyled</th></tr>
