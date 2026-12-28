@@ -264,7 +264,9 @@ def journal_page(request: Request, slug: str):
     is_admin = bool(request.state.user and request.state.user["is_admin"])
     return render(request, "journal.html", journal=journal, profile=journal["profile"], rows=rule_rows(journal["profile"]),
                   can_edit=can_edit or is_admin, is_admin=is_admin,
-                  host=urlparse(journal["profile"]["source_url"]).hostname)
+                  host=urlparse(journal["profile"]["source_url"]).hostname,
+                  confirmed=db.one("SELECT COUNT(*) FROM confirmations WHERE slug=?", slug)[0],
+                  mine=bool(uid(request) and db.one("SELECT 1 FROM confirmations WHERE slug=? AND user_id=?", slug, uid(request))))
 
 
 def editable(request: Request, slug: str) -> tuple[dict, bool]:
@@ -307,6 +309,21 @@ async def journal_save(request: Request, slug: str):
     status = "verified" if is_admin and form.get("verified") else journal["status"]
     import json
     db.run("UPDATE journals SET profile=?, status=? WHERE slug=?", json.dumps(new), status, slug)
+    if new != old:
+        db.run("DELETE FROM confirmations WHERE slug=?", slug)
+    return redirect(f"/journals/{slug}")
+
+
+@app.post("/journals/{slug}/confirm")
+def journal_confirm(request: Request, slug: str, csrf: str = Form("")):
+    check_csrf(request, csrf)
+    user = require_user(request)
+    limit(request, "confirm", 20, 3600, f"u{user['id']}")
+    if needs_verification(user):
+        raise Flash("Please confirm your email first.", 403)
+    if not db.get_journal(slug, user["id"]):
+        raise HTTPException(404)
+    db.run("INSERT OR IGNORE INTO confirmations (slug,user_id,created) VALUES (?,?,?)", slug, user["id"], time.time())
     return redirect(f"/journals/{slug}")
 
 
@@ -386,6 +403,8 @@ def job_format(request: Request, job_id: str, csrf: str = Form(""), extras: str 
     journal = db.get_journal(job["slug"], user["id"])
     if not journal:
         raise Flash("That journal profile is no longer available.", 404)
+    if needs_verification(user):
+        raise Flash("Please confirm your email first: we sent you a link. You can send another from your Account page.", 403)
     credit = None
     if not job["formatted"]:  # re-running the same upload is free
         maximum = quota(user)[1]
@@ -515,6 +534,44 @@ def signed_in(user_id: int, target: str = "/account") -> RedirectResponse:
     return response
 
 
+def needs_verification(user) -> bool:
+    """Only enforced when the site can actually send the email."""
+    return mail.enabled() and not user["verified"]
+
+
+def send_verification(user_id: int, email: str) -> None:
+    if not mail.enabled():
+        return
+    token = secrets.token_urlsafe(32)
+    db.run("INSERT INTO verifications (token,user_id,expires) VALUES (?,?,?)",
+           security.token_hash(token), user_id, time.time() + 3 * 86400)
+    try:
+        mail.send(email, f"Confirm your {config.SITE_NAME} email",
+                  f"Confirm your address to download formatted papers:\n{config.BASE_URL}/verify?token={quote(token)}\n")
+    except OSError:
+        log.exception("could not send verification email")
+
+
+@app.get("/verify", response_class=HTMLResponse)
+def verify_email(request: Request, token: str = ""):
+    limit(request, "verify", 20, 3600)
+    row = db.one("SELECT user_id FROM verifications WHERE token=? AND expires>?", security.token_hash(token[:100]), time.time())
+    if not row:
+        raise Flash("That confirmation link has expired. Log in and send a new one from your account page.")
+    db.run("UPDATE users SET verified=1 WHERE id=?", row["user_id"])
+    db.run("DELETE FROM verifications WHERE user_id=?", row["user_id"])
+    return render(request, "message.html", heading="Email confirmed", message="Thank you. Go back to your report and create your formatted copy.")
+
+
+@app.post("/verify/resend")
+def verify_resend(request: Request, csrf: str = Form("")):
+    check_csrf(request, csrf)
+    user = require_user(request)
+    limit(request, "resend", 3, 3600, f"u{user['id']}")
+    send_verification(user["id"], user["email"])
+    return render(request, "message.html", heading="Check your email", message="We sent a new confirmation link.")
+
+
 def claim_jobs(request: Request, user_id: int) -> str:
     """Keep the report a visitor made before signing up."""
     anon = request.cookies.get("sr_anon")
@@ -552,6 +609,7 @@ def signup(request: Request, csrf: str = Form(""), email: str = Form(""), passwo
         return render(request, "auth.html", 400, mode="signup", error=error, email=email)
     user_id = db.run("INSERT INTO users (email,password,created) VALUES (?,?,?)",
                      email, security.hash_password(password), time.time())
+    send_verification(user_id, email)
     return signed_in(user_id, claim_jobs(request, user_id))
 
 
@@ -610,7 +668,7 @@ def reset(request: Request, csrf: str = Form(""), token: str = Form(""), passwor
     row = db.one("SELECT user_id FROM resets WHERE token=? AND expires>?", security.token_hash(token), time.time())
     if not row or not 10 <= len(password) <= 200:
         raise Flash("That link has expired, or the password is shorter than 10 characters.")
-    db.run("UPDATE users SET password=? WHERE id=?", security.hash_password(password), row["user_id"])
+    db.run("UPDATE users SET password=?, verified=1 WHERE id=?", security.hash_password(password), row["user_id"])
     db.run("DELETE FROM resets WHERE user_id=?", row["user_id"])
     db.run("DELETE FROM sessions WHERE user_id=?", row["user_id"])
     return signed_in(row["user_id"])
@@ -621,7 +679,7 @@ def account(request: Request, upgraded: str = ""):
     user = require_user(request)
     used, maximum = quota(user)
     mine = db.many("SELECT slug,name,shared FROM journals WHERE owner_id=? ORDER BY created DESC", user["id"])
-    return render(request, "account.html", used=used, maximum=maximum, mine=mine, upgraded=upgraded)
+    return render(request, "account.html", unverified=needs_verification(user), used=used, maximum=maximum, mine=mine, upgraded=upgraded)
 
 
 @app.post("/account/delete")
@@ -636,7 +694,7 @@ def account_delete(request: Request, csrf: str = Form(""), password: str = Form(
         jobs.delete(row["id"])
     db.run("DELETE FROM journals WHERE owner_id=? AND shared=0", user["id"])
     db.run("UPDATE journals SET owner_id=-1 WHERE owner_id=?", user["id"])
-    for table in ("sessions", "resets", "usage"):
+    for table in ("sessions", "resets", "usage", "verifications", "confirmations"):
         db.run(f"DELETE FROM {table} WHERE user_id=?", user["id"])
     db.run("DELETE FROM users WHERE id=?", user["id"])
     response = render(request, "message.html", heading="Account deleted", message="Your account and private data have been removed.")
@@ -655,14 +713,14 @@ def stripe_page(make_url, user) -> str:
 
 
 @app.post("/billing/checkout")
-def billing_checkout(request: Request, csrf: str = Form("")):
+def billing_checkout(request: Request, csrf: str = Form(""), period: str = Form("")):
     check_csrf(request, csrf)
     user = require_user(request)
     if not config.billing_enabled():
         raise Flash("Paid plans are not open yet.")
     if user["plan"] == "pro":
         return redirect("/account")
-    return redirect(stripe_page(billing.checkout_url, user))
+    return redirect(stripe_page(lambda u: billing.checkout_url(u, period == "annual"), user))
 
 
 @app.post("/billing/portal")
@@ -709,4 +767,5 @@ def admin_delete(request: Request, csrf: str = Form(""), slug: str = Form("")):
     check_csrf(request, csrf)
     require_admin(request)
     db.run("DELETE FROM journals WHERE slug=?", slug)
+    db.run("DELETE FROM confirmations WHERE slug=?", slug)
     return redirect("/admin")

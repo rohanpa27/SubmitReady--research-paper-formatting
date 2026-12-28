@@ -40,3 +40,4 @@ def purge_expired() -> None:
         delete(row["id"])
     db.run("DELETE FROM sessions WHERE expires<?", time.time())
     db.run("DELETE FROM resets WHERE expires<?", time.time())
+    db.run("DELETE FROM verifications WHERE expires<?", time.time())

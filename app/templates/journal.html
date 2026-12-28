@@ -14,6 +14,8 @@
 {% for n in profile.notes %}<p class="hint">{{ n }}</p>{% endfor %}
 <p><a class="btn" href="/?journal={{ journal.slug }}">Check my paper against these</a>
 {% if can_edit %}<a class="btn ghost" href="/journals/{{ journal.slug }}/edit">Edit rules</a>{% endif %}</p>
+{% if confirmed %}<p class="hint">✓ {{ confirmed }} researcher{{ '' if confirmed == 1 else 's' }} reported checking these against the official page.</p>{% endif %}
+{% if user and not mine and journal.status in ('unverified', 'community') %}<form method="post" action="/journals/{{ journal.slug }}/confirm" class="quiet"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost small">I checked these against the official page and they are right</button></form>{% endif %}
 <details><summary>Something wrong or out of date?</summary>
 <form method="post" action="/journals/{{ journal.slug }}/flag"><input type="hidden" name="csrf" value="{{ csrf }}">
 <textarea name="message" rows="3" required maxlength="1000" aria-label="What looks wrong?"></textarea><button class="btn small">Send</button></form></details>

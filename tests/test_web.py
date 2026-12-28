@@ -163,3 +163,40 @@ def test_shared_journal_must_be_named_on_its_page(client, monkeypatch):
         client.post("/journals/new", data={"csrf": token(client), "name": name, "url": url})
     shared = {r["name"]: r["shared"] for r in db.many("SELECT name,shared FROM journals WHERE status='community'")}
     assert shared == {"Journal of Real Things": 1, "Famous Other Journal": 0}
+
+
+def test_email_must_be_confirmed_when_mail_is_set_up(client, sample, monkeypatch):
+    from app import mail
+    sent = []
+    monkeypatch.setattr(mail, "enabled", lambda: True)
+    monkeypatch.setattr(mail, "send", lambda to, subject, body: sent.append(body))
+    url = upload(client, sample).url.path
+    signup(client)
+    assert "confirm your email" in format_job(client, url).text.lower()
+    link = sent[0].split(config.BASE_URL)[1].strip()
+    assert "Email confirmed" in client.get(link).text
+    assert "Your formatted copy is ready" in format_job(client, url).text
+    assert client.get(link).status_code == 400  # single use
+
+
+def test_rule_confirmations_count_once_and_reset_on_edit(client):
+    signup(client)
+    for _ in range(2):
+        client.post("/journals/plos-one/confirm", data={"csrf": token(client)})
+    assert "1 researcher reported" in client.get("/journals/plos-one").text
+    db.run("UPDATE users SET is_admin=1")
+    client.post("/journals/plos-one/edit", data={"csrf": token(client), "abstract_words": "250"})
+    assert "reported checking" not in client.get("/journals/plos-one").text
+
+
+def test_yearly_checkout_uses_the_yearly_price(client, monkeypatch):
+    seen = []
+    for name, value in (("STRIPE_SECRET_KEY", "sk"), ("STRIPE_WEBHOOK_SECRET", "wh"), ("STRIPE_PRICE_ID", "month"), ("STRIPE_PRICE_ID_ANNUAL", "year")):
+        monkeypatch.setattr(config, name, value)
+    monkeypatch.setattr(billing.stripe.checkout.Session, "create",
+                        lambda **kw: seen.append(kw["line_items"][0]["price"]) or type("S", (), {"url": "https://checkout.stripe.com/x"})())
+    signup(client)
+    assert "Yearly: $84" in client.get("/pricing").text
+    for period in ("", "annual"):
+        client.post("/billing/checkout", data={"csrf": token(client), "period": period}, follow_redirects=False)
+    assert seen == ["month", "year"]

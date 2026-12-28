@@ -10,7 +10,8 @@
   <div class="card featured"><h2>Pro</h2><p class="price">{{ config.PRO_PRICE_LABEL }}<small> / month</small></p><ul>
     <li>{{ config.PRO_LIMIT }} formatted downloads every 30 days</li><li>Everything in Free</li><li>Retracted-reference check</li><li>Anonymized copy for double-blind review</li>{% if config.ai_enabled() %}<li>Reference list restyling, {{ config.RESTYLE_LIMIT }} papers every 30 days</li>{% endif %}<li>Cancel any time</li></ul>
     {% if not config.billing_enabled() %}<p class="hint">Paid plans open soon.</p>
-    {% elif user %}<form method="post" action="/billing/checkout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Upgrade</button></form>
+    {% elif user %}<form method="post" action="/billing/checkout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn">Upgrade monthly</button>
+      {% if config.STRIPE_PRICE_ID_ANNUAL %}<button class="btn ghost" name="period" value="annual">Yearly: {{ config.PRO_ANNUAL_LABEL }}</button>{% endif %}</form>
     {% else %}<a class="btn" href="/signup">Create account to upgrade</a>{% endif %}</div>
 </div>
 <p class="hint">*Fair-use limit of 30 checks an hour.</p>

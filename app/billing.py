@@ -8,11 +8,11 @@ import stripe
 from . import config, db
 
 
-def checkout_url(user) -> str:
+def checkout_url(user, annual: bool = False) -> str:
     stripe.api_key = config.STRIPE_SECRET_KEY
     kwargs = {"customer": user["stripe_customer"]} if user["stripe_customer"] else {"customer_email": user["email"]}
     session = stripe.checkout.Session.create(
-        mode="subscription", line_items=[{"price": config.STRIPE_PRICE_ID, "quantity": 1}],
+        mode="subscription", line_items=[{"price": config.STRIPE_PRICE_ID_ANNUAL if annual and config.STRIPE_PRICE_ID_ANNUAL else config.STRIPE_PRICE_ID, "quantity": 1}],
         client_reference_id=str(user["id"]), success_url=f"{config.BASE_URL}/account?upgraded=1",
         cancel_url=f"{config.BASE_URL}/pricing", **kwargs)
     return session.url

@@ -15,9 +15,11 @@ from .engine.profile import sanitize
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, password TEXT NOT NULL,
-  plan TEXT NOT NULL DEFAULT 'free', is_admin INTEGER NOT NULL DEFAULT 0, stripe_customer TEXT, created REAL NOT NULL);
+  plan TEXT NOT NULL DEFAULT 'free', is_admin INTEGER NOT NULL DEFAULT 0, verified INTEGER NOT NULL DEFAULT 0, stripe_customer TEXT, created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS resets (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS verifications (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS confirmations (slug TEXT NOT NULL, user_id INTEGER NOT NULL, created REAL NOT NULL, PRIMARY KEY (slug, user_id));
 CREATE TABLE IF NOT EXISTS usage (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, job_id TEXT,
   kind TEXT NOT NULL DEFAULT 'format', created REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS journals (

@@ -4,6 +4,7 @@
 <p class="lede">{{ user.email }}</p>
 {% if user.is_admin %}<p><a href="/admin">Admin dashboard</a></p>{% endif %}
 {% if upgraded %}<p class="notice">Thank you. Your plan updates within a minute of payment; refresh if it still shows Free.</p>{% endif %}
+{% if unverified %}<div class="notice">Confirm your email to download formatted papers.<form method="post" action="/verify/resend"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn small">Send the link again</button></form></div>{% endif %}
 <div class="card">
   <h2>{{ 'Pro' if user.plan == 'pro' else 'Free' }} plan</h2>
   <p>{{ used }} of {{ maximum }} formatted downloads used in the last 30 days.</p>

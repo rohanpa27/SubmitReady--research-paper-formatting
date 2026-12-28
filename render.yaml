@@ -14,4 +14,9 @@ services:
       - {key: ANTHROPIC_API_KEY, sync: false}
       - {key: STRIPE_SECRET_KEY, sync: false}
       - {key: STRIPE_PRICE_ID, sync: false}
+      - {key: STRIPE_PRICE_ID_ANNUAL, sync: false}
+      - {key: SMTP_HOST, sync: false}
+      - {key: SMTP_USER, sync: false}
+      - {key: SMTP_PASSWORD, sync: false}
+      - {key: SMTP_FROM, sync: false}
       - {key: STRIPE_WEBHOOK_SECRET, sync: false}
