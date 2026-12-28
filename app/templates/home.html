@@ -1,27 +1,39 @@
 {% extends "base.html" %}
+{% block width %}wide{% endblock %}
 {% block content %}
-<section class="hero">
-  <h1>Your paper, ready for the journal you choose.</h1>
-  <p class="lede">Upload your Word file and pick a journal. See what needs fixing, then download a correctly laid-out copy. Your words stay exactly as you wrote them.</p>
-</section>
-<form class="card start" method="post" action="/check" enctype="multipart/form-data" data-busy="Reading your manuscript…">
+<div class="intro">
+<div>
+  <h1>Check your paper against a journal’s author guidelines.</h1>
+  <p class="lede">Upload the Word file and choose the journal. You get a list of what is over a limit or missing, and a copy with the journal’s layout applied.</p>
+  <ol class="steps">
+    <li>Word counts, references, figures and required sections are checked against the journal’s rules.</li>
+    <li>You fix the wording yourself. The tool never writes or edits text.</li>
+    <li>Download the .docx with font, spacing, margins and line numbers set.</li>
+  </ol>
+</div>
+<form class="card" method="post" action="/check" enctype="multipart/form-data" data-busy="Reading your manuscript…">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label for="journal"><span class="step">1</span> Which journal?</label>
+  <label for="journal">Journal</label>
   <input type="search" id="journal-filter" placeholder="Type to filter the list" data-filter="#journal" hidden aria-label="Filter journals">
   <select id="journal" name="journal" required>
     <option value="">Choose a journal…</option>
     {% for j in journals %}<option value="{{ j.slug }}" {% if j.slug == selected %}selected{% endif %}>{{ j.name }}{% if j.status == 'preset' %} (style preset){% elif j.status == 'community' %} (added by a user · {{ j.source_url|host or 'private' }}){% endif %}</option>{% endfor %}
   </select>
   <p class="hint">Not listed? <a href="/journals/new">Add it from its author guidelines</a>.</p>
-  <label for="manuscript"><span class="step">2</span> Your manuscript</label>
+  <label for="manuscript">Manuscript</label>
   <label class="drop" id="drop"><input type="file" id="manuscript" name="manuscript" accept=".docx,.tex" required><span data-filename>Drop a .docx file here, or click to choose (.tex files can be checked too)</span></label>
   <div data-bib><label for="bib">LaTeX only: your .bib file (optional)</label><input type="file" id="bib" name="bib" accept=".bib"></div>
-  <button class="btn" type="submit">Check my paper — free</button>
-  <p class="hint center">No account needed to check. Files are deleted after one hour.</p>
+  <button class="btn full" type="submit">Check my paper</button>
+  <p class="hint">Checking is free and needs no account. Files are deleted after one hour.</p>
 </form>
-<section class="grid three">
-  <div><h3>Your words are untouched</h3><p>Only layout changes. Every formatted file is compared with your original, and nothing is delivered if the content differs.</p></div>
-  <div><h3>Rules you can verify</h3><p>Each journal profile shows where its rules came from and how far they have been checked.</p></div>
-  <div><h3>Private by design</h3><p>Manuscripts are removed after one hour and are never used to train AI.</p></div>
+</div>
+<section class="band">
+  <h2>What happens to your file</h2>
+  <dl class="facts">
+    <dt>Text and figures</dt><dd>The formatted file is compared with your original: text, tables, images and emphasis. If they differ, you get no file.</dd>
+    <dt>Storage</dt><dd>The upload and every copy made from it are deleted about one hour later, or when you press delete.</dd>
+    <dt>AI</dt><dd>Your manuscript is not used to train models. If you choose reference restyling, the reference list alone is sent to an AI provider.</dd>
+    <dt>Journal rules</dt><dd>Each journal page shows where a rule came from and whether anyone has checked it. Confirm unverified rules on the official page.</dd>
+  </dl>
 </section>
 {% endblock %}

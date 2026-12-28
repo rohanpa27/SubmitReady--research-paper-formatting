@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}{{ site }} — Format your paper for any journal{% endblock %}</title>
+<title>{% block title %}{{ site }}: check and format a paper for a journal{% endblock %}</title>
 <meta name="description" content="{% block description %}Check and format your manuscript against journal author guidelines. Your words are never rewritten.{% endblock %}">
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/app.js" defer></script>
 </head>
 <body>
-<header class="top"><div class="wrap">
+<header class="top"><div class="wrap wide">
   <a class="logo" href="/">{{ site }}</a>
   <nav>
     <a href="/journals">Journals</a>
@@ -19,9 +19,9 @@
     {% if user %}<a href="/account">Account</a>{% else %}<a class="btn small ghost" href="/login">Log in</a>{% endif %}
   </nav>
 </div></header>
-<main class="wrap">{% block content %}{% endblock %}</main>
-<footer><div class="wrap">
-  <span>{{ site }} · A research formatting tool. It does not write or rewrite your paper.</span>
+<main class="wrap {% block width %}{% endblock %}">{% block content %}{% endblock %}</main>
+<footer><div class="wrap wide">
+  <span>{{ site }} · Formats research papers. It does not write or rewrite them.</span>
   <span><a href="/privacy">Privacy</a> <a href="/terms">Terms</a>{% if config.SUPPORT_EMAIL %} <a href="mailto:{{ config.SUPPORT_EMAIL }}">Contact</a>{% endif %}</span>
 </div></footer>
 </body></html>

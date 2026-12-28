@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Journal formatting requirements — {{ site }}{% endblock %}
+{% block title %}Journal formatting requirements | {{ site }}{% endblock %}
 {% block content %}
 <h1>Journal library</h1>
 <p class="lede">Every journal added from a public guidelines page is saved here for the next researcher.</p>
-<form class="search" method="get"><input type="search" name="q" value="{{ q }}" placeholder="Search journals" aria-label="Search journals"><button class="btn">Search</button></form>
+<form class="search" method="get"><input type="search" name="q" value="{{ q }}" placeholder="Search journals" aria-label="Search journals"><button class="btn">Search journals</button></form>
 <ul class="list">
-{% for j in journals %}<li><a href="/journals/{{ j.slug }}">{{ j.name }}</a><span>{{ j.publisher }}</span><span class="badge {{ j.status }}">{{ j.status }}{% if not j.shared %} · private{% endif %}</span></li>
+{% for j in journals %}<li><a href="/journals/{{ j.slug }}">{{ j.name }}</a><span>{{ j.publisher }}</span><span class="status {{ j.status }}">{{ j.status }}{% if not j.shared %} · private{% endif %}</span></li>
 {% else %}<li>No journals match.</li>{% endfor %}
 </ul>
 <p><a class="btn ghost" href="/journals/new">Add a journal</a></p>

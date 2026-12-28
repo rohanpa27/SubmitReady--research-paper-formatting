@@ -1,20 +1,20 @@
 {% extends "base.html" %}
-{% block title %}How it works — {{ site }}{% endblock %}
+{% block title %}How it works | {{ site }}{% endblock %}
 {% block content %}
 <article>
-<h1>A formatting tool, not a ghostwriter</h1>
-<p class="lede">The research and the writing are yours. We handle the layout rules that take hours and add nothing to your science.</p>
-<h2>What it does</h2>
-<ul><li>Sets font, spacing, margins, page size, line numbers and page numbers.</li><li>Counts words, keywords, references, figures and tables against the journal’s limits.</li><li>Flags missing statements such as data availability or competing interests.</li><li>Optionally reorders the parts of each journal reference into the required style.</li></ul>
-<h2>What it never does</h2>
-<ul><li>Write, rewrite, summarise or “improve” your text.</li><li>Invent references, data or statements.</li><li>Shorten your paper for you. It tells you how far over you are.</li></ul>
+<h1>What the tool does and does not do</h1>
+<p class="lede">You do the research and the writing. The tool applies the layout rules and counts what the journal limits.</p>
+<h2>It does</h2>
+<ul><li>Set font, spacing, margins, page size, line numbers and page numbers.</li><li>Count words, keywords, references, figures and tables against the journal’s limits.</li><li>Flag missing statements, for example data availability or competing interests.</li><li>Reorder the parts of each journal reference into the required style, if you ask.</li></ul>
+<h2>It does not</h2>
+<ul><li>Write, rewrite or summarise your text.</li><li>Invent references, data or statements.</li><li>Shorten your paper. It tells you how far over you are.</li></ul>
 <h2>Where AI is used</h2>
-<p>AI reads journal guidelines to find their rules, and, if you choose reference restyling, splits each reference into author, title, year and so on. In both cases ordinary code checks the result against the source. AI never produces wording for your paper.</p>
+<p>AI reads journal guidelines to find their rules. If you choose reference restyling, it also splits each reference into author, title, year and other parts. Ordinary code checks both results against the source. AI never produces wording for your paper.</p>
 <h2>The content check</h2>
-<p>Before you can download, we compare the text, tables, images and emphasis of the formatted file with your original. If they differ, no file is produced.</p>
+<p>Before you can download, the text, tables, images and emphasis of the formatted file are compared with your original. If they differ, no file is produced.</p>
 <h2>Do I need to declare this?</h2>
-<p>Journal policies on AI generally concern tools that generate content. Policies differ, so read your journal’s. The description above is what you can tell an editor.</p>
+<p>Journal policies on AI generally concern tools that generate content. Policies differ, so read your journal’s. The description on this page is what you can tell an editor.</p>
 <h2>Limits</h2>
-<p>Word (.docx) files only. LaTeX and PDF are not supported yet. Counts are estimates and can differ slightly from Word’s. You are responsible for the final check against the official guidelines.</p>
+<p>Formatting works on Word (.docx) files. LaTeX (.tex) files can be checked but are not reformatted. PDF is not supported. Counts can differ slightly from Word’s. Check the official guidelines before you submit.</p>
 </article>
 {% endblock %}

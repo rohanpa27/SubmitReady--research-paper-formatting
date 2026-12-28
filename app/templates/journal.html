@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}{{ journal.name }} formatting requirements — {{ site }}{% endblock %}
+{% block title %}{{ journal.name }} formatting requirements | {{ site }}{% endblock %}
 {% block description %}{{ journal.name }} manuscript formatting requirements: word limits, layout and required sections. Check your paper free.{% endblock %}
 {% block content %}
 <h1>{{ journal.name }} formatting requirements</h1>
-<p><span class="badge {{ journal.status }}">{{ journal.status }}</span> {{ profile.publisher }} · {{ profile.article_type }}</p>
+<p><span class="status {{ journal.status }}">{{ journal.status }}</span> · {{ profile.publisher }} · {{ profile.article_type }}</p>
 {% if journal.status == 'unverified' %}<p class="notice">Compiled from summaries and not yet checked line by line against the official page. Confirm before submitting.</p>
 {% elif journal.status == 'community' %}<p class="notice">Added by a user and read automatically. Not yet reviewed by us.</p>{% endif %}
-{% if profile.source_url %}<p><a href="{{ profile.source_url }}" rel="nofollow noopener" target="_blank">Official guidelines ({{ host }}) ↗</a></p>{% endif %}
+{% if profile.source_url %}<p><a href="{{ profile.source_url }}" rel="nofollow noopener" target="_blank">Official guidelines ({{ host }})</a></p>{% endif %}
 <table class="rules"><tr><th>Rule</th><th>Requirement</th><th>Where it came from</th></tr>
-{% for r in rows %}<tr><td>{{ r.label }}</td><td>{{ r.value }}</td><td>{% if r.evidence %}{% if r.evidence.quote %}<q>{{ r.evidence.quote }}</q>{% elif r.evidence.level == 'official' %}Summary of the official page{% else %}Third-party guide — check{% endif %}{% else %}—{% endif %}</td></tr>
+{% for r in rows %}<tr><td>{{ r.label }}</td><td>{{ r.value }}</td><td>{% if r.evidence %}{% if r.evidence.quote %}<q>{{ r.evidence.quote }}</q>{% elif r.evidence.level == 'official' %}Summary of the official page{% else %}Third-party guide, not checked{% endif %}{% else %}Not recorded{% endif %}</td></tr>
 {% else %}<tr><td colspan="3">No rules recorded.</td></tr>{% endfor %}
 </table>
 {% for n in profile.notes %}<p class="hint">{{ n }}</p>{% endfor %}
 <p><a class="btn" href="/?journal={{ journal.slug }}">Check my paper against these</a>
 {% if can_edit %}<a class="btn ghost" href="/journals/{{ journal.slug }}/edit">Edit rules</a>{% endif %}</p>
-{% if confirmed %}<p class="hint">✓ {{ confirmed }} researcher{{ '' if confirmed == 1 else 's' }} reported checking these against the official page.</p>{% endif %}
+{% if confirmed %}<p class="hint">{{ confirmed }} researcher{{ '' if confirmed == 1 else 's' }} reported checking these against the official page.</p>{% endif %}
 {% if user and not mine and journal.status in ('unverified', 'community') %}<form method="post" action="/journals/{{ journal.slug }}/confirm" class="quiet"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost small">I checked these against the official page and they are right</button></form>{% endif %}
 <details><summary>Something wrong or out of date?</summary>
 <form method="post" action="/journals/{{ journal.slug }}/flag"><input type="hidden" name="csrf" value="{{ csrf }}">
-<textarea name="message" rows="3" required maxlength="1000" aria-label="What looks wrong?"></textarea><button class="btn small">Send</button></form></details>
+<textarea name="message" rows="3" required maxlength="1000" aria-label="What looks wrong?"></textarea><button class="btn small">Report problem</button></form></details>
 {% endblock %}

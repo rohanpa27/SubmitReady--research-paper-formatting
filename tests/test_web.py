@@ -197,7 +197,7 @@ def test_yearly_checkout_uses_the_yearly_price(client, monkeypatch):
     monkeypatch.setattr(billing.stripe.checkout.Session, "create",
                         lambda **kw: seen.append(kw["line_items"][0]["price"]) or type("S", (), {"url": "https://checkout.stripe.com/x"})())
     signup(client)
-    assert "Yearly: $84" in client.get("/pricing").text
+    assert "Subscribe yearly, $84" in client.get("/pricing").text
     for period in ("", "annual"):
         client.post("/billing/checkout", data={"csrf": token(client), "period": period}, follow_redirects=False)
     assert seen == ["month", "year"]

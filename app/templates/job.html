@@ -1,35 +1,35 @@
 {% extends "base.html" %}
-{% block title %}Readiness report — {{ site }}{% endblock %}
+{% block title %}Readiness report | {{ site }}{% endblock %}
 {% block content %}
 <h1>Readiness report</h1>
-<p class="lede">{{ job.filename }} → <a href="/journals/{{ journal.slug }}">{{ journal.name }}</a></p>
+<p class="lede">{{ job.filename }}, checked for <a href="/journals/{{ journal.slug }}">{{ journal.name }}</a></p>
 {% if journal.status in ('unverified', 'community') %}
 <p class="notice">This journal profile has <strong>not been verified</strong> against the official guidelines. Please check the rules on the <a href="/journals/{{ journal.slug }}">journal page</a> before you submit.</p>
 {% endif %}
 {% if report.latex %}<div class="notice">{% for n in report.latex %}<p>{{ n }}</p>{% endfor %}</div>{% endif %}
 <div class="tally">
-  <span class="chip fix">{{ counts.fix }} to fix</span>
-  <span class="chip review">{{ counts.review }} to check</span>
-  <span class="chip pass">{{ counts.pass }} passed</span>
+  <span class="fix">{{ counts.fix }} to fix</span>
+  <span class="review">{{ counts.review }} to check</span>
+  <span class="pass">{{ counts.pass }} passed</span>
 </div>
 {% if job.formatted %}
 <div class="card ready">
   <h2>Your formatted copy is ready</h2>
-  <p>✓ Content check passed: the text, figures, tables and emphasis match your original{% if report.references %} (restyled references are listed below for your review){% endif %}.</p>
+  <p>Content check passed: the text, figures, tables and emphasis match your original{% if report.references %} (restyled references are listed below for your review){% endif %}.</p>
   <ul>{% for c in report.changes %}<li>{{ c }}</li>{% else %}<li>This journal sets no layout rules, so the layout was left as it was.</li>{% endfor %}</ul>
   <a class="btn" href="/jobs/{{ job.id }}/download">Download .docx</a>
   <p class="hint">Fingerprint {{ report.fingerprint[:16] }}</p>
 </div>
 {% endif %}
 <ul class="checks">
-  {% for i in items if i.group != 'health' %}<li class="{{ i.status }}"><span class="mark" aria-label="{{ i.status }}">{{ {'pass':'✓','fix':'!','review':'?'}[i.status] }}</span><div><strong>{{ i.title }}</strong><p>{{ i.detail }}</p></div></li>{% endfor %}
-  {% if not items %}<li class="review"><span class="mark">?</span><div><strong>Nothing to check</strong><p>This profile has no measurable limits.</p></div></li>{% endif %}
+  {% for i in items if i.group != 'health' %}<li class="{{ i.status }}"><span class="mark">{{ {'pass':'OK','fix':'Fix','review':'Check'}[i.status] }}</span><div><strong>{{ i.title }}</strong><p>{{ i.detail }}</p></div></li>{% endfor %}
+  {% if not items %}<li class="review"><span class="mark">Check</span><div><strong>Nothing to check</strong><p>This profile has no measurable limits.</p></div></li>{% endif %}
 </ul>
 {% set health = items|selectattr('group', 'defined')|list %}
 {% if health %}
 <h2>Manuscript health</h2>
 <p class="hint">Automatic pattern checks. Use your judgement: they can miss things or flag correct ones.</p>
-<ul class="checks">{% for i in health %}<li class="{{ i.status }}"><span class="mark" aria-label="{{ i.status }}">{{ {'pass':'✓','fix':'!','review':'?'}[i.status] }}</span><div><strong>{{ i.title }}</strong><p>{{ i.detail }}</p></div></li>{% endfor %}</ul>
+<ul class="checks">{% for i in health %}<li class="{{ i.status }}"><span class="mark">{{ {'pass':'OK','fix':'Fix','review':'Check'}[i.status] }}</span><div><strong>{{ i.title }}</strong><p>{{ i.detail }}</p></div></li>{% endfor %}</ul>
 {% endif %}
 <div class="actions">
   <a class="btn ghost" href="/jobs/{{ job.id }}/compare">Where else does it fit?</a>
@@ -40,9 +40,9 @@
   <form method="post" action="/jobs/{{ job.id }}/dois" data-busy="Searching Crossref…"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn ghost" title="Sends the reference entries that have no DOI to Crossref">Find missing DOIs</button></form>
   {% if not report.latex %}<a class="btn ghost" href="/jobs/{{ job.id }}/anonymize">Anonymize for review</a>{% endif %}
   {% else %}
-  <a class="btn ghost" href="/pricing">Missing DOIs <span class="badge">Pro</span></a>
-  <a class="btn ghost" href="/pricing">Retraction check <span class="badge">Pro</span></a>
-  <a class="btn ghost" href="/pricing">Anonymized copy <span class="badge">Pro</span></a>
+  <a class="btn ghost" href="/pricing">Missing DOIs (Pro)</a>
+  <a class="btn ghost" href="/pricing">Retraction check (Pro)</a>
+  <a class="btn ghost" href="/pricing">Anonymized copy (Pro)</a>
   {% endif %}
 </div>
 {% set r = report.retractions %}
@@ -66,7 +66,7 @@
 </div>
 {% endif %}
 {% if report.references %}
-<h2>Restyled references — please review</h2>
+<h2>Restyled references: please review</h2>
 <table class="refs"><tr><th>Your version</th><th>Restyled</th></tr>
 {% for r in report.references %}<tr><td>{{ r.before }}</td><td>{{ r.after or 'Left as you wrote it (we could not restyle it safely).' }}</td></tr>{% endfor %}</table>
 {% endif %}
