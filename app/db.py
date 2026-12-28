@@ -30,6 +30,9 @@ CREATE TABLE IF NOT EXISTS jobs (
   id TEXT PRIMARY KEY, owner TEXT NOT NULL, slug TEXT NOT NULL, filename TEXT NOT NULL,
   report TEXT NOT NULL, formatted INTEGER NOT NULL DEFAULT 0, created REAL NOT NULL);
 """
+# columns added after the first release: (table, column, definition)
+MIGRATIONS = (("users", "is_admin", "INTEGER NOT NULL DEFAULT 0"), ("users", "verified", "INTEGER NOT NULL DEFAULT 0"),
+              ("usage", "kind", "TEXT NOT NULL DEFAULT 'format'"))
 SEED_PATH = Path(__file__).parent / "journals_seed.json"
 
 
@@ -63,6 +66,9 @@ def init() -> None:
     with connect() as con:
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(SCHEMA)
+        for table, column, definition in MIGRATIONS:  # upgrades a database made by an older version
+            if column not in {row["name"] for row in con.execute(f"PRAGMA table_info({table})")}:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
     for seed in json.loads(SEED_PATH.read_text()):
         profile = sanitize(seed)
         # seeds are refreshed on each deploy unless an admin has since verified them

@@ -200,3 +200,15 @@ def test_yearly_checkout_uses_the_yearly_price(client, monkeypatch):
     for period in ("", "annual"):
         client.post("/billing/checkout", data={"csrf": token(client), "period": period}, follow_redirects=False)
     assert seen == ["month", "year"]
+
+
+def test_an_older_database_is_upgraded_in_place(client):
+    import sqlite3
+    path = config.DATA_DIR / "app.db"
+    with sqlite3.connect(path) as con:
+        con.execute("ALTER TABLE users DROP COLUMN verified")
+        con.execute("ALTER TABLE usage DROP COLUMN kind")
+    db.init()
+    db.init()  # running again is harmless
+    signup(client)
+    assert client.get("/account").status_code == 200
