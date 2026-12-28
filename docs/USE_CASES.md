@@ -15,7 +15,7 @@ Filter: useful, fast, costs little to run, needs little attention from the owner
 
 ## Worth building next, in order
 1. **Lab or department plan.** One invoice, several seats. Build when a lab asks.
-2. **.bib support for LaTeX**, so reference and citation checks work for Overleaf projects.
+2. **Zip upload of a whole LaTeX project**, so files pulled in with \input are read too.
 
 Already built from the earlier list: email verification (when SMTP is set), optional yearly price,
 "researchers checked these rules" count, missing-DOI finder, LaTeX checks.
