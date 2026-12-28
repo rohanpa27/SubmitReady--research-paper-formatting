@@ -10,6 +10,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
     outputs:
       pages: ${{ steps.pages.outputs.enabled }}
     steps:

@@ -4,12 +4,22 @@ const { chromium } = require("playwright");
   const base = process.argv[2], errors = [];
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (e) => { errors.push(e.message); console.log("PAGEERROR", e.message.slice(0, 600)); });
+  page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") console.log("CONSOLE", m.text().slice(0, 600)); });
+  page.on("requestfailed", (r) => console.log("REQUESTFAILED", r.url(), r.failure() && r.failure().errorText));
   page.setDefaultTimeout(60000);
   const step = async (name, fn) => { try { await fn(); console.log("PASS", name); } catch (e) { console.log("FAIL", name, e.message.split("\n")[0]); errors.push(name); } };
   const see = (text) => page.waitForSelector(`text=${text}`);
   await page.goto(base);
-  await step("starts", async () => { await page.waitForSelector("#journal", { timeout: 180000 }); });
+  await step("starts", async () => {
+    await page.waitForFunction(() => document.querySelector("#journal") || /could not start/.test(document.getElementById("status")?.textContent || ""), null, { timeout: 180000 });
+    if (!(await page.$("#journal"))) throw new Error("start failed");
+  });
+  if (errors.length) {  // nothing else can pass, so stop here and say why
+    console.log("STATUS", (await page.textContent("#status").catch(() => "")).slice(0, 1500));
+    await browser.close();
+    process.exit(1);
+  }
   await step("check a sample paper", async () => {
     await page.click("[data-demo=sample]");
     await page.selectOption("#journal", "frontiers");
